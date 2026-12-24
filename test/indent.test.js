@@ -76,11 +76,26 @@ test('blank lines use destination tabs, including the last line', () => {
     '{\r\n\t\t\r\n\t}\r\n\t');
 });
 
-test('opening delimiters in the target prefix and closing outer blocks', () => {
-  assert.equal(reindent('{\n\t    x\n }\n}', '    if (x) ', spaces), '{\n        x\n    }\n}');
-  assert.equal(reindent('\n  code\n   }', '  if (x) {', spaces), '\n      code\n  }');
+test('inline paste anchors at the first pasted column and ignores code on the left', () => {
+  for (const prefix of ['if {', 'a = ', 'x/* ', 'f(x,', 'abcd']) {
+    assert.equal(reindent('x\ny\nz', prefix, spaces), 'x\n    y\n    z');
+    assert.equal(reindent('{\n\t    x\n }\n}', prefix, spaces), '{\n        x\n    }\n}');
+  }
+  assert.equal(reindent('  a\nb', 'x=', spaces), '  a\n    b');
+  assert.equal(reindent('\n  code\n   }', '  if (x) {', { ...spaces, alignToCursor: false }),
+    '\n  code\n}');
   assert.equal(reindent('a\nb', '\tlet x = ', { ...spaces, alignToCursor: true }),
     'a\n            b');
+});
+
+test('only the computed first column is shared with the original code', () => {
+  const input = 'first();\nif (ok) {\n\nnext();\n}\nlast();';
+  const expected = '    first();\n    if (ok) {\n        \n        next();\n    }\n    last();';
+  for (const context of [['if (ready)'], ['void f() {'], ['    prior();'], ['    prior();', '/*']]) {
+    assert.equal(reindent(input, '', spaces, context), expected);
+  }
+  assert.equal(reindent('x\n}\nz', '', spaces, ['if (ready) {', '        prior();']),
+    '        x\n    }\n    z');
 });
 
 test('comments and quoted delimiters do not affect nesting', () => {

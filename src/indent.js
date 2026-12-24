@@ -63,20 +63,19 @@ function markupBlocks(line, html) {
   return result;
 }
 
-function reindent(text, prefix, options, contextLines) {
-  const { tabSize, insertSpaces, language, alignToCursor } = options;
+function createIndenter(options, width) {
+  const { tabSize, insertSpaces, language } = options;
   const step = insertSpaces && Number.isInteger(options.indentSize) && options.indentSize > 0
     ? options.indentSize : tabSize;
   const markup = ['html', 'xml', 'vue', 'svelte'].includes(language);
   const python = language === 'python';
   const scan = codeScanner(language);
-  const lines = text.split(/(\r\n|\r|\n)/);
-  const base = columnAfter(alignToCursor ? prefix : leadingWhitespace(prefix), tabSize);
-  let width = contextLines ? 0 : columnAfter(leadingWhitespace(lines[0]), tabSize, base);
   const blocks = [];
   let pendingStatement = false;
 
-  function processLine(content, existing, first) {
+  return function processLine(content, mode) {
+    const existing = mode === 'existing';
+    const first = mode === 'first';
     const code = markup ? markupBlocks(content, language === 'html') : scan(content);
     const closes = /^[}\])]/.test(code) || (python && /^(elif|else|except|finally)\b/.test(code));
     const caseLabel = /^(case\b.*|default)\s*:$/.test(code);
@@ -115,18 +114,33 @@ function reindent(text, prefix, options, contextLines) {
     }
     pendingStatement = !python && /^(?:(?:else\s+)?(?:if|for|while)\s*\(.*\)|else)$/.test(code);
     return current;
+  };
+}
+
+function reindent(text, prefix, options, contextLines) {
+  const { tabSize, insertSpaces, alignToCursor = true } = options;
+  const lines = text.split(/(\r\n|\r|\n)/);
+  let firstWidth;
+  if (contextLines) {
+    const locate = createIndenter(options, 0);
+    for (const line of contextLines) {
+      if (line.trim()) locate(line, 'existing');
+    }
+    const first = lines[0].replace(/^[ \t]+/, '');
+    firstWidth = locate(first);
+    lines[0] = makeIndent(firstWidth, tabSize, insertSpaces) + first;
+  } else {
+    const base = columnAfter(alignToCursor ? prefix : leadingWhitespace(prefix), tabSize);
+    firstWidth = columnAfter(leadingWhitespace(lines[0]), tabSize, base);
   }
 
-  if (contextLines) {
-    for (const line of contextLines) {
-      if (line.trim()) processLine(line, true, false);
-    }
-  }
-  for (let i = 0; i < lines.length; i += 2) {
-    const keepFirst = i === 0 && !contextLines;
-    const content = keepFirst ? prefix + lines[0] : lines[i].replace(/^[ \t]+/, '');
-    const current = processLine(content, false, keepFirst);
-    if (!keepFirst) lines[i] = makeIndent(current, tabSize, insertSpaces) + content;
+  // Only the first line's column crosses this boundary. The document's open
+  // delimiters, pending statements and comment state belong to the document.
+  const indent = createIndenter(options, firstWidth);
+  indent(lines[0], 'first');
+  for (let i = 2; i < lines.length; i += 2) {
+    const content = lines[i].replace(/^[ \t]+/, '');
+    lines[i] = makeIndent(indent(content), tabSize, insertSpaces) + content;
   }
   return lines.join('');
 }
