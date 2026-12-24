@@ -1,0 +1,64 @@
+'use strict';
+
+const vscode = require('vscode');
+const assert = require('node:assert/strict');
+const { provider } = require('../src/extension');
+
+// Run inside an isolated VS Code extension host without touching the system clipboard.
+async function run() {
+  const extension = vscode.extensions.getExtension('local-tools.relative-paste');
+  await extension.activate();
+  const tokenSource = new vscode.CancellationTokenSource();
+  const token = tokenSource.token;
+  const doc = await vscode.workspace.openTextDocument({ content: '    old!', language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(doc);
+  editor.options = { tabSize: 4, indentSize: 4, insertSpaces: true };
+  const range = new vscode.Selection(0, 4, 0, 7);
+  editor.selection = range;
+  const data = new vscode.DataTransfer();
+  const provide = (ranges = [range]) => provider.provideDocumentPasteEdits(
+    doc, ranges, data, { triggerKind: vscode.DocumentPasteTriggerKind.Automatic }, token);
+  const setText = text => data.set('text/plain', new vscode.DataTransferItem(text));
+  try {
+    setText('one');
+    assert.equal(await provide(), undefined);
+    const throughEnd = new vscode.Selection(0, 4, 0, 8);
+    for (const [input, expected, line, column] of [
+      ['one\r\n', '    one\n    ', 1, 4],
+      ['\n\n', '    \n    \n    ', 2, 4],
+      ['if (x) {\n\t \n\n}\n', '    if (x) {\n        \n        \n    }\n    ', 4, 4],
+      ['if (x) {\n', '    if (x) {\n        ', 1, 8]
+    ]) {
+      editor.selection = throughEnd;
+      setText(input);
+      const [blankEdit] = await provide([throughEnd]);
+      assert.ok(await vscode.workspace.applyEdit(blankEdit.additionalEdit));
+      assert.equal(doc.getText().replace(/\r\n/g, '\n'), expected);
+      assert.ok(editor.selection.isEmpty && editor.selection.active.isEqual(new vscode.Position(line, column)));
+      await vscode.commands.executeCommand('undo');
+      assert.equal(doc.getText(), '    old!');
+    }
+    editor.selection = range;
+    setText('foo($1) {\n$0\\path\n\t       }');
+    assert.equal(await provide([range, range]), undefined);
+    const [edit] = await provide();
+    assert.equal(edit.kind.value, 'text.relativeIndent');
+    assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit));
+    assert.equal(doc.getText().replace(/\r\n/g, '\n'), '    foo($1) {\n        $0\\path\n    }!');
+    assert.ok(editor.selection.isEmpty && editor.selection.active.isEqual(new vscode.Position(2, 5)));
+    await vscode.commands.executeCommand('undo');
+    assert.equal(doc.getText(), '    old!');
+
+    setText('a\n\t          b\nc');
+    const [siblings] = await provide();
+    assert.ok(await vscode.workspace.applyEdit(siblings.additionalEdit));
+    assert.equal(doc.getText().replace(/\r\n/g, '\n'), '    a\n    b\n    c!');
+    tokenSource.cancel();
+    assert.equal(await provide(), undefined);
+    console.log('Relative paste host tests passed');
+  } finally {
+    tokenSource.dispose();
+  }
+}
+
+module.exports = { run };

@@ -1,0 +1,9 @@
+node_modules/
+.vscode-test/
+.vscode/*
+!.vscode/launch.json
+*.log
+.env
+.env.*
+*.vsix
+!relative-paste-1.1.1.vsix

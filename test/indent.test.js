@@ -1,0 +1,81 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { reindent } = require('../src/indent');
+
+const spaces = { tabSize: 4, insertSpaces: true, language: 'cpp' };
+
+test('all original indentation after the first line is irrelevant', () => {
+  const lines = ['if (ready) {', 'run();', 'if (x) {', 'check();', '}', '} else {', 'stop();', '}'];
+  const expected = 'if (ready) {\n        run();\n        if (x) {\n            check();\n        }\n    } else {\n        stop();\n    }';
+  const prefixes = ['', ' ', '\t', '\t \t', ' '.repeat(80)];
+  for (const indent of prefixes) {
+    assert.equal(reindent(lines.join('\n' + indent), '    ', spaces), expected);
+  }
+  const scrambled = lines.map((line, i) => prefixes[i % prefixes.length] + line);
+  assert.equal(reindent(scrambled.join('\n'), '    ', spaces), expected);
+});
+
+test('plain text and sibling statements line up, including an indented first line', () => {
+  assert.equal(reindent('a\n     b\n\tc', '  ', spaces), 'a\n  b\n  c');
+  assert.equal(reindent('  首行\n\t下一行\n末行', '  ', { ...spaces, language: 'plaintext' }),
+    '  首行\n    下一行\n    末行');
+  assert.equal(reindent('  单行', '    ', spaces), '  单行');
+});
+
+test('indent width, tabs and fractional tab stops come from the destination', () => {
+  assert.equal(reindent('fn() {\n\tgo();\n }', '\t', { ...spaces, indentSize: 2 }),
+    'fn() {\n      go();\n    }');
+  assert.equal(reindent('a[\n     b\n   ]', '\t ', { ...spaces, insertSpaces: false }),
+    'a[\n\t\t b\n\t ]');
+});
+
+test('empty and whitespace-only lines inherit indentation without changing line endings', () => {
+  assert.equal(reindent('a\r\n  \r\n  $1  \r\n\r\n\t\\path\r\n', '  ', spaces),
+    'a\r\n  \r\n  $1  \r\n  \r\n  \\path\r\n  ');
+  assert.equal(reindent('\nitem\n\n', '\t', spaces), '\n    item\n    \n    ');
+  assert.equal(reindent('\n\n', '  ', spaces), '\n  \n  ');
+  assert.equal(reindent(' \t\n', '  ', spaces), ' \t\n    ');
+});
+
+test('blank lines use the active block level, including before and after a closing brace', () => {
+  assert.equal(reindent('if (a) {\n\n\t  \nif (b) {\n\n}\n\n}\n', '  ', spaces),
+    'if (a) {\n      \n      \n      if (b) {\n          \n      }\n      \n  }\n  ');
+  assert.equal(reindent('if (x)\n\nrun();\n', '  ', spaces), 'if (x)\n      \n      run();\n  ');
+});
+
+test('blank lines use destination tabs, including the last line', () => {
+  assert.equal(reindent('{\r\n  \t\r\n}\r\n', '\t', { ...spaces, insertSpaces: false }),
+    '{\r\n\t\t\r\n\t}\r\n\t');
+});
+
+test('opening delimiters in the target prefix and closing outer blocks', () => {
+  assert.equal(reindent('{\n\t    x\n }\n}', '    if (x) ', spaces), '{\n        x\n    }\n}');
+  assert.equal(reindent('\n  code\n   }', '  if (x) {', spaces), '\n      code\n  }');
+  assert.equal(reindent('a\nb', '\tlet x = ', { ...spaces, alignToCursor: true }),
+    'a\n            b');
+});
+
+test('comments and quoted delimiters do not affect nesting', () => {
+  assert.equal(reindent('if (x) { // }\nputs("}");\n/* {\n } */\ny();\n}', '', spaces),
+    'if (x) { // }\n    puts("}");\n    /* {\n    } */\n    y();\n}');
+});
+
+test('single statements, switch cases and nested arrays', () => {
+  assert.equal(reindent('if (ok)\nrun();\nnext();', '', spaces), 'if (ok)\n    run();\nnext();');
+  assert.equal(reindent('switch (x) {\ncase 1:\nrun();\ndefault:\nbreak;\n}', '', spaces),
+    'switch (x) {\n    case 1:\n        run();\n    default:\n        break;\n}');
+  assert.equal(reindent('call({\nvalues: [\n1\n]\n});\nnext();', '', spaces),
+    'call({\n    values: [\n        1\n    ]\n});\nnext();');
+});
+
+test('Python block headers and clauses', () => {
+  assert.equal(reindent('if ok: # ready\nx()\n         else:\n\t  y()', '  ', { ...spaces, language: 'python' }),
+    'if ok: # ready\n      x()\n  else:\n      y()');
+});
+
+test('HTML nested tags and void elements', () => {
+  assert.equal(reindent('<div>\n <br>\n\t\t<span>one</span>\n    </div>', '', { ...spaces, language: 'html' }),
+    '<div>\n    <br>\n    <span>one</span>\n</div>');
+});

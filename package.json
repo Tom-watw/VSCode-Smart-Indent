@@ -1,0 +1,37 @@
+{
+  "name": "relative-paste",
+  "displayName": "智能粘贴缩进",
+  "description": "粘贴时首行原样插入，后续行忽略原有缩进，按目标位置和代码结构重新缩进。",
+  "publisher": "local-tools",
+  "version": "1.1.1",
+  "engines": { "vscode": "^1.100.0" },
+  "categories": ["Other"],
+  "main": "./src/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": { "supported": true }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "智能粘贴缩进",
+      "properties": {
+        "relativePaste.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "粘贴多行文本时自动调整第二行及后续各行的缩进。"
+        },
+        "relativePaste.alignToCursor": {
+          "type": "boolean",
+          "default": false,
+          "scope": "language-overridable",
+          "description": "在已有文字后粘贴时，后续行以光标所在列为基准。关闭时只计算光标前的行首缩进。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/indent.test.js"
+  }
+}
