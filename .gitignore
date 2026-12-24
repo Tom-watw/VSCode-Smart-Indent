@@ -7,3 +7,4 @@ node_modules/
 .env.*
 *.vsix
 !relative-paste-1.1.1.vsix
+!relative-paste-1.2.0.vsix

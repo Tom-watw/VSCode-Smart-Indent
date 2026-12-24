@@ -1,9 +1,9 @@
 {
   "name": "relative-paste",
   "displayName": "智能粘贴缩进",
-  "description": "粘贴时首行原样插入，后续行忽略原有缩进，按目标位置和代码结构重新缩进。",
+  "description": "粘贴到空行时根据上文自动定位首行，已有内容时从光标处插入，后续行按代码结构自动缩进。",
   "publisher": "local-tools",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "engines": { "vscode": "^1.100.0" },
   "categories": ["Other"],
   "main": "./src/extension.js",
@@ -20,7 +20,7 @@
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "粘贴多行文本时自动调整第二行及后续各行的缩进。"
+          "description": "粘贴到空行时自动定位首行，并在多行粘贴时重新计算后续各行的缩进。"
         },
         "relativePaste.alignToCursor": {
           "type": "boolean",

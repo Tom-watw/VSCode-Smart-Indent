@@ -6,6 +6,32 @@ const { reindent } = require('../src/indent');
 
 const spaces = { tabSize: 4, insertSpaces: true, language: 'cpp' };
 
+test('an empty destination ignores stale indentation and uses the nearest code block', () => {
+  const context = ['int main() {', '    if (ready) {', '', '   ', '        // note }'];
+  assert.equal(reindent('\t  run();', '', spaces, context), '        run();');
+  assert.equal(reindent('if (x) {\n\n  work();\n}', '', spaces, context),
+    '        if (x) {\n            \n            work();\n        }');
+  assert.equal(reindent('} else {\nwork();\n}', '', spaces, context),
+    '    } else {\n        work();\n    }');
+});
+
+test('an empty destination uses top level or the actual indentation of a sibling', () => {
+  assert.equal(reindent('   int x;', '', spaces, []), 'int x;');
+  assert.equal(reindent('foo();', '', spaces, ['  run();', '', ' // {']), '  foo();');
+  assert.equal(reindent('foo();', '', spaces, ['void f() {', '    if (x) {', '    }']), '    foo();');
+  assert.equal(reindent('foo();', '', spaces, ['    if (x)', '        run();']), '    foo();');
+  assert.equal(reindent('foo();', '', spaces, ['    if (x)']), '        foo();');
+});
+
+test('context works with tab indentation, Python blocks and markup', () => {
+  assert.equal(reindent('   go();', '', { ...spaces, insertSpaces: false }, ['\tif (ready) {']),
+    '\t\tgo();');
+  assert.equal(reindent('  print(x)', '', { ...spaces, language: 'python', indentSize: 2 }, ['  if x:']),
+    '    print(x)');
+  assert.equal(reindent('<div>\n</div>', '', { ...spaces, language: 'html' }, ['<section>']),
+    '    <div>\n    </div>');
+});
+
 test('all original indentation after the first line is irrelevant', () => {
   const lines = ['if (ready) {', 'run();', 'if (x) {', 'check();', '}', '} else {', 'stop();', '}'];
   const expected = 'if (ready) {\n        run();\n        if (x) {\n            check();\n        }\n    } else {\n        stop();\n    }';

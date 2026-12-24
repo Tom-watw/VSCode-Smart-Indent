@@ -26,6 +26,7 @@ $manifest = @"
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true" />
   </Assets>
 </PackageManifest>
 "@
@@ -36,6 +37,7 @@ $types = @'
   <Default Extension="json" ContentType="application/json" />
   <Default Extension="js" ContentType="application/javascript" />
   <Default Extension="md" ContentType="text/markdown" />
+  <Default Extension="txt" ContentType="text/plain" />
 </Types>
 '@
 
@@ -45,6 +47,7 @@ try {
     try {
         Add-ArchiveText $archive 'extension.vsixmanifest' $manifest
         Add-ArchiveText $archive '[Content_Types].xml' $types
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot 'LICENSE'), 'extension/LICENSE.txt')
         foreach ($file in 'package.json', 'README.md', 'src/extension.js', 'src/indent.js') {
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot $file), "extension/$file")
         }

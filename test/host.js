@@ -53,6 +53,31 @@ async function run() {
     const [siblings] = await provide();
     assert.ok(await vscode.workspace.applyEdit(siblings.additionalEdit));
     assert.equal(doc.getText().replace(/\r\n/g, '\n'), '    a\n    b\n    c!');
+
+    for (const [blank, column, input, expected] of [
+      ['', 0, 'go();', '        go();'],
+      ['  \t       ', 1, '  \tgo();', '        go();'],
+      ['  ', 2, 'if (x) {\n\nrun();\n}', '        if (x) {\n            \n            run();\n        }'],
+      ['          ', 0, 'go();\n', '        go();\n        ']
+    ]) {
+      const before = 'void f() {\n    if (ready) {\n\n';
+      const after = '\n    }\n}';
+      const original = before + blank + after;
+      const target = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
+      const view = await vscode.window.showTextDocument(target);
+      view.options = { tabSize: 4, indentSize: 4, insertSpaces: true };
+      const caret = new vscode.Selection(3, column, 3, column);
+      view.selection = caret;
+      setText(input);
+      const [paste] = await provider.provideDocumentPasteEdits(target, [caret], data, {}, token);
+      assert.ok(await vscode.workspace.applyEdit(paste.additionalEdit));
+      assert.equal(target.getText().replace(/\r\n/g, '\n'), before + expected + after);
+      const lines = expected.split('\n');
+      assert.ok(view.selection.isEmpty && view.selection.active.isEqual(
+        new vscode.Position(3 + lines.length - 1, lines.at(-1).length)));
+      await vscode.commands.executeCommand('undo');
+      assert.equal(target.getText().replace(/\r\n/g, '\n'), original);
+    }
     tokenSource.cancel();
     assert.equal(await provide(), undefined);
     console.log('Relative paste host tests passed');
