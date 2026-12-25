@@ -4,12 +4,62 @@ const vscode = require('vscode');
 const assert = require('node:assert/strict');
 const { provider } = require('../src/extension');
 
+async function testLineCopy(token) {
+  const doc = await vscode.workspace.openTextDocument({ content: 'source();\n  target();\n' });
+  const view = await vscode.window.showTextDocument(doc);
+  let data = new vscode.DataTransfer();
+  const setText = text => data.set('text/plain', new vscode.DataTransferItem(text));
+  const setMetadata = value => data.set('vscode-editor-data', new vscode.DataTransferItem(value));
+  const { Automatic, PasteAs } = vscode.DocumentPasteTriggerKind;
+  const provide = (column, triggerKind = Automatic) => provider.provideDocumentPasteEdits(
+    doc, [new vscode.Range(1, column, 1, column)], data, { triggerKind }, token);
+  const enabled = vscode.workspace.getConfiguration('editor', doc).get('emptySelectionClipboard');
+
+  setText('source();\r\n');
+  setMetadata(JSON.stringify({ version: 1, isFromEmptySelection: true }));
+  if (!enabled) {
+    assert.ok((await provide(5))?.length, 'disabled setting keeps smart paste');
+    return;
+  }
+  for (const column of [0, 1, 2, 5, 11]) {
+    view.selection = new vscode.Selection(1, column, 1, column);
+    assert.equal(await provide(column), undefined);
+    // Exercise the native editor operation with the same payload used by VS Code.
+    await vscode.commands.executeCommand('paste', { text: 'source();\n', pasteOnNewLine: true });
+    assert.equal(doc.getText().replace(/\r\n/g, '\n'), 'source();\nsource();\n  target();\n');
+    await vscode.commands.executeCommand('undo');
+    assert.equal(doc.getText().replace(/\r\n/g, '\n'), 'source();\n  target();\n');
+  }
+  assert.ok((await provide(5, PasteAs))?.length, 'explicit Paste As is available');
+  setMetadata(JSON.stringify({ version: 1, isFromEmptySelection: false }));
+  assert.ok((await provide(5))?.length, 'manual selection ending in a newline');
+  setMetadata('{invalid');
+  assert.ok((await provide(5))?.length, 'unrecognized clipboard data');
+  data = new vscode.DataTransfer();
+  setText('source();\r\n');
+  assert.ok((await provide(5))?.length, 'external text ending in a newline');
+  provider.prepareDocumentPaste(doc, [new vscode.Range(0, 0, 1, 0)], data, token);
+  assert.ok((await provide(5))?.length, 'manually selected newline in the same window');
+  provider.prepareDocumentPaste(doc, [doc.lineAt(0).range], data, token);
+  assert.equal(await provide(5), undefined, 'same-window fallback for CRLF');
+  setText('source();\n');
+  assert.equal(await provide(5), undefined, 'same-window fallback for LF');
+  setText('source();');
+  assert.ok((await provide(0))?.length, 'manual selection of all text without newline');
+  setText('source();\nmore();\n');
+  assert.ok((await provide(5))?.length, 'multiline text');
+  setText('\n');
+  provider.prepareDocumentPaste(doc, [doc.lineAt(2).range], data, token);
+  assert.equal(await provide(5), undefined, 'empty source line');
+}
+
 // Run inside an isolated VS Code extension host without touching the system clipboard.
 async function run() {
   const extension = vscode.extensions.getExtension('local-tools.relative-paste');
   await extension.activate();
   const tokenSource = new vscode.CancellationTokenSource();
   const token = tokenSource.token;
+  await testLineCopy(token);
   const doc = await vscode.workspace.openTextDocument({ content: 'pre=old!', language: 'cpp' });
   const editor = await vscode.window.showTextDocument(doc);
   editor.options = { tabSize: 4, indentSize: 4, insertSpaces: true };

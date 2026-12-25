@@ -4,6 +4,26 @@ const vscode = require('vscode');
 const { reindent } = require('./indent');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
+const lineCopyMime = 'application/vnd.local-tools.relative-paste.line';
+
+async function isLineCopy(data, text) {
+  // VS Code exposes this metadata on editor copies, including across windows.
+  const editorData = data.get('vscode-editor-data');
+  if (editorData) {
+    try {
+      const metadata = JSON.parse(await editorData.asString());
+      if (typeof metadata?.isFromEmptySelection === 'boolean') {
+        return metadata.isFromEmptySelection;
+      }
+    } catch {
+      // Some clipboard providers omit or rewrite the editor metadata.
+    }
+  }
+
+  // The copy range excludes the newline VS Code adds for an empty selection.
+  // A manual selection including the newline would span two source lines.
+  return data.get(lineCopyMime) !== undefined && /^[^\r\n]*(?:\r\n|\r|\n)$/.test(text);
+}
 
 function getOptions(document) {
   const active = vscode.window.activeTextEditor;
@@ -13,6 +33,15 @@ function getOptions(document) {
 }
 
 const provider = {
+  prepareDocumentPaste(document, ranges, data, token) {
+    if (token.isCancellationRequested || ranges.length !== 1) return;
+    const [source] = ranges;
+    if (!source.isSingleLine || source.start.character !== 0) return;
+    if (source.end.character !== document.lineAt(source.start.line).text.length) return;
+    // Same-window fallback. Store only a marker, never the copied text.
+    data.set(lineCopyMime, new vscode.DataTransferItem('1'));
+  },
+
   async provideDocumentPasteEdits(document, ranges, data, context, token) {
     if (ranges.length !== 1 || token.isCancellationRequested) return;
     if (context.only && !context.only.contains(kind)) return;
@@ -20,6 +49,12 @@ const provider = {
     if (!config.get('enabled', true)) return;
     const text = await data.get('text/plain')?.asString();
     if (!text || token.isCancellationRequested) return;
+
+    // Returning no edit lets VS Code apply its native pasteOnNewLine behavior.
+    if (context.triggerKind !== vscode.DocumentPasteTriggerKind.PasteAs &&
+        vscode.workspace.getConfiguration('editor', document).get('emptySelectionClipboard', true) &&
+        await isLineCopy(data, text)) return;
+    if (token.isCancellationRequested) return;
 
     const [range] = ranges;
     const line = document.lineAt(range.start.line);
@@ -64,7 +99,8 @@ function activate(context) {
   context.subscriptions.push(vscode.languages.registerDocumentPasteEditProvider(
     '*', provider, {
       providedPasteEditKinds: [kind],
-      pasteMimeTypes: ['text/plain']
+      copyMimeTypes: [lineCopyMime],
+      pasteMimeTypes: ['text/plain', lineCopyMime]
     }
   ));
 }
