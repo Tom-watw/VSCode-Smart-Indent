@@ -101,15 +101,17 @@ class CppIndent {
     }
   }
 
-  line(input, format, suffix = '') {
+  line(input, format, suffix = '', inserting = false) {
     const original = leadingWhitespace(input);
     const body = input.slice(original.length);
     const inDoc = this.lexer.doc;
-    const preserve = !format || this.lexer.keepWhitespace;
+    const preserve = !format || (inserting ? this.lexer.inLiteral : this.lexer.keepWhitespace);
+    const macroBody = this.lexer.directive;
     const tokens = this.lexer.read(body + suffix);
     this.lastToken = tokens.at(-1)?.value;
     this.completedWidth = undefined;
-    const width = preserve ? columnAfter(original, this.tabSize) : this.desired(tokens, body, inDoc);
+    const width = preserve ? columnAfter(original, this.tabSize) :
+      macroBody ? this.step : this.desired(tokens, body, inDoc);
     if (!inDoc && this.lexer.doc) this.docColumn = width;
     if (tokens[0]?.value !== '#') this.update(tokens, body, width);
     return preserve ? input : makeIndent(width, this.tabSize, this.spaces) + body;
@@ -119,23 +121,31 @@ class CppIndent {
 function formatCpp(text, prefix, suffix, options, preceding) {
   const state = new CppIndent(options);
   for (const line of preceding) state.line(line, false);
-  return formatBlock(state, text, prefix, suffix);
+  return formatBlock(state, text, prefix, suffix, true);
 }
 
-function formatBlock(state, text, prefix, suffix) {
+function formatBlock(state, text, prefix, suffix, inserting = false) {
   const parts = text.split(/(\r\n|\r|\n)/);
-  const replacePrefix = !/\S/.test(prefix) && !state.lexer.keepWhitespace;
+  const replacePrefix = !/\S/.test(prefix) &&
+    !(inserting ? state.lexer.inLiteral : state.lexer.keepWhitespace);
   if (replacePrefix) {
     // Only line() may remove leading indentation. Trailing whitespace can
     // already be part of a raw string literal on the first pasted line.
-    parts[0] = state.line(parts[0], true);
+    parts[0] = state.line(parts[0], true, '', inserting);
   } else {
+    // If the target is inline, the document supplies the first column.
+    // Check the prefix separately so string data isn't treated as indentation.
+    if (inserting && /^[ \t]/.test(parts[0])) {
+      const probe = Object.assign(new CppLexer(), state.lexer);
+      probe.read(prefix, true);
+      if (!probe.inLiteral) parts[0] = parts[0].replace(/^[ \t]+/, '');
+    }
     state.line(prefix + parts[0], false);
   }
   for (let i = 2; i < parts.length; i += 2) {
     // Peek at the last line's suffix (e.g. a closing brace) but leave it
     // outside the replacement, so its characters and the caret stay intact.
-    parts[i] = state.line(parts[i], true, i === parts.length - 1 ? suffix : '');
+    parts[i] = state.line(parts[i], true, i === parts.length - 1 ? suffix : '', inserting);
   }
   return { text: parts.join(''), replacePrefix };
 }

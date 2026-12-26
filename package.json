@@ -3,7 +3,7 @@
   "displayName": "%name%",
   "description": "%description%",
   "publisher": "local-tools",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -56,6 +56,12 @@
           "scope": "language-overridable",
           "description": "%enabled%"
         },
+        "smartIndent.indentOnDrop": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "%indentOnDrop%"
+        },
         "smartIndent.indentOnEnter": {
           "type": "boolean",
           "default": true,
@@ -78,6 +84,6 @@
     }
   },
   "scripts": {
-    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js"
+    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js"
   }
 }

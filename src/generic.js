@@ -106,18 +106,18 @@ function createIndenter(options, width) {
 function reindent(text, prefix, options, contextLines) {
   const { tabSize, insertSpaces, alignToCursor = true } = options;
   const lines = text.split(/(\r\n|\r|\n)/);
+  lines[0] = lines[0].replace(/^[ \t]+/, '');
   let firstWidth;
   if (contextLines) {
     const locate = createIndenter(options, 0);
     for (const line of contextLines) {
       if (line.trim()) locate(line, 'existing');
     }
-    const first = lines[0].replace(/^[ \t]+/, '');
+    const first = lines[0];
     firstWidth = locate(first);
     lines[0] = makeIndent(firstWidth, tabSize, insertSpaces) + first;
   } else {
-    const base = columnAfter(alignToCursor ? prefix : leadingWhitespace(prefix), tabSize);
-    firstWidth = columnAfter(leadingWhitespace(lines[0]), tabSize, base);
+    firstWidth = columnAfter(alignToCursor ? prefix : leadingWhitespace(prefix), tabSize);
   }
 
   // Only the first line's column crosses this boundary. The document's open

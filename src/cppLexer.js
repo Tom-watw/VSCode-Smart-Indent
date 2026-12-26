@@ -15,7 +15,11 @@ class CppLexer {
     return this.continued || !!this.rawEnd || !!this.quote;
   }
 
-  read(body) {
+  get inLiteral() {
+    return !!this.rawEnd || !!this.quote;
+  }
+
+  read(body, partial = false) {
     const tokens = [];
     const directive = this.directive || (!this.block && !this.rawEnd && !this.quote && body.startsWith('#'));
     const continued = /\\[ \t]*$/.test(body);
@@ -70,7 +74,7 @@ class CppLexer {
         i += value.length;
       }
     }
-    if (!continued) this.quote = '';
+    if (!continued && !partial) this.quote = '';
     return directive ? [{ value: '#', at: 0 }] : tokens;
   }
 }

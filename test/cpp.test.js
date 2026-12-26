@@ -48,12 +48,25 @@ for (const insertSpaces of [true, false]) {
       unit.repeat(2) + ' z);\r\n' + unit);
   });
 
-  test(style + ' - keep literal contents and macro continuations byte-for-byte', () => {
+  test(style + ' - keep literal contents but recalculate macro continuations', () => {
     const raw = 'auto s = R"tag({\n   \t}\n\t   #endif\n )tag";';
     const macro = '#define F(x) \\\n\t if (x) { \\\n   g(); }';
     assert.equal(paste(raw + '\n' + macro + '\nnext();', {
       ...options, preceding: ['void f() {']
-    }).text, unit + raw + '\n' + macro + '\n' + unit + 'next();');
+    }).text, unit + raw + '\n#define F(x) \\\n' + unit + 'if (x) { \\\n' +
+      unit + 'g(); }\n' + unit + 'next();');
+  });
+
+  test(style + ' - every code line ignores arbitrary source spaces and tabs', () => {
+    const lines = ['if (ok) {', 'foo(', 'x);', '', '}', 'next();  '];
+    for (const prefix of ['\t  ', '    x = ', 'call(']) {
+      const settings = { prefix, ...options, preceding: ['void f() {'] };
+      const plain = paste(lines.join('\r\n'), settings);
+      for (const ws of [' ', '\t', ' \t\t   ', ' '.repeat(99)]) {
+        assert.deepEqual(paste(lines.map(row => ws + row).join('\r\n'), settings), plain);
+      }
+    }
+    assert.equal(paste('  \tvalue();', { ...options, prefix: 'auto x = ' }).text, 'value();');
   });
 
   test(style + ' - preserve trailing whitespace where a pasted raw string starts', () => {
@@ -85,11 +98,14 @@ test('the right side is used for a closing brace but stays outside the edit', ()
   assert.deepEqual(result, { replacePrefix: true, text: '    work();\n' });
 });
 
-test('first paste line inside a raw string or after a splice keeps both indents', () => {
-  for (const first of ['auto s = R"data(', '#define M \\']) {
-    assert.deepEqual(paste('    abc', { preceding: [first], prefix: '\t' }),
+test('preserve data inside a literal, not indentation after a macro splice', () => {
+  for (const context of [{ preceding: ['auto s = R"data('], prefix: '\t' },
+    { prefix: 'auto s = R"(' }, { prefix: 'auto s = "' }]) {
+    assert.deepEqual(paste('    abc', context),
       { replacePrefix: false, text: '    abc' });
   }
+  assert.deepEqual(paste('\t \t abc', { preceding: ['#define M \\'], prefix: '\t' }),
+    { replacePrefix: true, text: '    abc' });
 });
 
 test('doc comments use their opening column plus one or two spaces', () => {

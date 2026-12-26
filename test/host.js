@@ -107,6 +107,71 @@ async function testEditing(insertSpaces) {
   assert.equal(pair.getText(), 'void f() {  }');
 }
 
+async function testExternalDrop(token, insertSpaces) {
+  const original = 'void f() {\n    \tright();\n}';
+  const doc = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(doc);
+  editor.options = { insertSpaces, tabSize: 4, indentSize: 4 };
+  const position = new vscode.Position(1, 4);
+  const data = new vscode.DataTransfer();
+  const provide = () => provider.provideDocumentDropEdits(doc, position, data, token);
+  assert.equal(await provide(), undefined);
+  data.set('text/plain', new vscode.DataTransferItem('\t if (a) {\r\n\t \r\n   use("$1");\r\n  }'));
+  const [edit] = await provide();
+  assert.ok(edit instanceof vscode.DocumentDropEdit);
+  assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit));
+  const unit = insertSpaces ? '    ' : '\t';
+  assert.equal(doc.getText().replace(/\r\n/g, '\n'), ['void f() {', unit + 'if (a) {',
+    unit.repeat(2), unit.repeat(2) + 'use("$1");', unit + '}\tright();', '}'].join('\n'));
+  await vscode.commands.executeCommand('undo');
+  assert.equal(doc.getText().replace(/\r\n/g, '\n'), original);
+  data.set('text/uri-list', new vscode.DataTransferItem('file:///file.cpp'));
+  assert.equal(await provide(), undefined);
+}
+
+// Use real editor operations and synthesize the destination selection that
+// Monaco's drag command normally supplies along with the document change.
+async function testInternalDrop(copy, down, insertSpaces) {
+  const unit = insertSpaces ? '    ' : '\t';
+  const eol = insertSpaces ? '\n' : '\r\n';
+  const block = ['\t\t if (x) {', '   run();', '\t}'].join(eol);
+  const before = 'void f() {' + eol + unit + 'if (ok) {' + eol + '  ';
+  const after = eol + unit + '}' + eol + '}';
+  const original = down ? block + eol + before + after : before + after + eol + block;
+  const doc = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(doc);
+  editor.options = { insertSpaces, tabSize: 4, indentSize: 4 };
+  const from = original.indexOf(block);
+  const to = original.indexOf(before) + before.length;
+  const source = new vscode.Selection(doc.positionAt(from + block.length), doc.positionAt(from));
+  editor.selection = source;
+  const resultingOffset = down && !copy ? to - block.length : to;
+  const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+  await wait();
+  assert.ok(await editor.edit(b => {
+    if (!copy) b.delete(source);
+    b.insert(doc.positionAt(to), block);
+  }));
+  editor.selection = new vscode.Selection(doc.positionAt(resultingOffset),
+    doc.positionAt(resultingOffset + block.length));
+  const formatted = [unit.repeat(2) + 'if (x) {', unit.repeat(3) + 'run();',
+    unit.repeat(2) + '}'].join(eol);
+  const result = before.slice(0, -2) + formatted + after;
+  const expected = down ? (copy ? block : '') + eol + result : result + eol + (copy ? block : '');
+  for (let n = 0; n < 40 && doc.getText() !== expected; n++) await wait();
+  assert.equal(doc.getText(), expected);
+  await wait();
+  assert.equal(doc.getText(editor.selection), formatted);
+  await vscode.commands.executeCommand('undo');
+  assert.equal(doc.getText(), expected.replace(formatted, '  ' + block));
+  await vscode.commands.executeCommand('undo');
+  assert.equal(doc.getText(), original);
+  await vscode.commands.executeCommand('redo');
+  await vscode.commands.executeCommand('redo');
+  await wait();
+  assert.equal(doc.getText(), expected);
+}
+
 // Run inside an isolated VS Code extension host without touching the system clipboard.
 async function run() {
   const extension = vscode.extensions.getExtension('local-tools.smart-indent');
@@ -115,6 +180,12 @@ async function run() {
   for (const insertSpaces of [true, false]) await testEditing(insertSpaces);
   const tokenSource = new vscode.CancellationTokenSource();
   const token = tokenSource.token;
+  for (const spaces of [false, true]) {
+    await testExternalDrop(token, spaces);
+    for (const down of [false, true]) {
+      for (const copy of [false, true]) await testInternalDrop(copy, down, spaces);
+    }
+  }
   await testLineCopy(token);
   const doc = await vscode.workspace.openTextDocument({ content: 'pre=old!', language: 'cpp' });
   const editor = await vscode.window.showTextDocument(doc);
@@ -171,7 +242,8 @@ async function run() {
       ['    old  \tnew', 2, 'a\nb\n', '        a\n        b\n        ', 7],
       ['    old  \tnew', 4, 'a\nb', '        a\n        b', 7],
       ['a{  \tright', 2, 'x\ny', 'a{x\n    y'],
-      ['x  \t  ', 3, '  a\nb', 'x    a\n        b'],
+      ['x  \t  ', 3, '  a\nb', 'x  a\n        b'],
+      ['a =  + b;', 4, ' \t   item', 'a = item'],
       ['   suffix', 3, 'x\n}\n', '        x\n    }\n    ']
     ]) {
       const before = 'void f() {\n    if (ready) {\n\n';

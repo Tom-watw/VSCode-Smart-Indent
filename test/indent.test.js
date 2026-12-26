@@ -43,11 +43,11 @@ test('all original indentation after the first line is irrelevant', () => {
   assert.equal(reindent(scrambled.join('\n'), '    ', spaces), expected);
 });
 
-test('plain text and sibling statements line up, including an indented first line', () => {
+test('plain text also ignores leading indentation on the first line', () => {
   assert.equal(reindent('a\n     b\n\tc', '  ', spaces), 'a\n  b\n  c');
   assert.equal(reindent('  首行\n\t下一行\n末行', '  ', { ...spaces, language: 'plaintext' }),
-    '  首行\n    下一行\n    末行');
-  assert.equal(reindent('  单行', '    ', spaces), '  单行');
+    '首行\n  下一行\n  末行');
+  assert.equal(reindent('  单行', '    ', spaces), '单行');
 });
 
 test('indent width, tabs and fractional tab stops come from the destination', () => {
@@ -62,7 +62,7 @@ test('empty and whitespace-only lines inherit indentation without changing line 
     'a\r\n  \r\n  $1  \r\n  \r\n  \\path\r\n  ');
   assert.equal(reindent('\nitem\n\n', '\t', spaces), '\n    item\n    \n    ');
   assert.equal(reindent('\n\n', '  ', spaces), '\n  \n  ');
-  assert.equal(reindent(' \t\n', '  ', spaces), ' \t\n    ');
+  assert.equal(reindent(' \t\n', '  ', spaces), '\n  ');
 });
 
 test('blank lines use the active block level, including before and after a closing brace', () => {
@@ -81,7 +81,7 @@ test('inline paste anchors at the first pasted column and ignores code on the le
     assert.equal(reindent('x\ny\nz', prefix, spaces), 'x\n    y\n    z');
     assert.equal(reindent('{\n\t    x\n }\n}', prefix, spaces), '{\n        x\n    }\n}');
   }
-  assert.equal(reindent('  a\nb', 'x=', spaces), '  a\n    b');
+  assert.equal(reindent('  a\nb', 'x=', spaces), 'a\n  b');
   assert.equal(reindent('\n  code\n   }', '  if (x) {', { ...spaces, alignToCursor: false }),
     '\n  code\n}');
   assert.equal(reindent('a\nb', '\tlet x = ', { ...spaces, alignToCursor: true }),

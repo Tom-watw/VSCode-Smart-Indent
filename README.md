@@ -1,12 +1,27 @@
 # Smart Indent · 智能缩进
 
-v1.6.0 新增了换行时自动缩进和用大括号包裹多行选区。两项功能与粘贴共用 C/C++ 缩进规则，支持空格和 Tab。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
+v1.7.0 支持拖动文本时自动缩进。粘贴和拖放都按目标文件的代码结构、空格或 Tab 设置重新计算缩进。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
 
 ## 安装
 
-[下载智能缩进 v1.6.1 安装包](./smart-indent-1.6.1.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
+[下载智能缩进 v1.7.0 安装包](./smart-indent-1.7.0.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
 
-在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.6.1.vsix`。新版扩展 ID 为 `local-tools.smart-indent`。升级时请先禁用旧版 `local-tools.relative-paste`，再安装新版并执行“开发人员: 重新加载窗口”。如曾自定义设置或快捷键，请将其中的 `relativePaste.` 前缀改为 `smartIndent.`。
+在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.7.0.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
+
+## 鼠标拖放
+
+选中一段代码，用鼠标将它拖到另一个位置。直接拖动会移动选区，按住 Ctrl 拖动会复制选区（macOS 使用 Option）。例如把 `if (ok)` 和它下面的语句拖进 `void f()` 的函数体后，结果如下。
+
+```cpp
+void f() {
+    if (ok)
+        run();
+}
+```
+
+- 在同一编辑器内拖动单个选区时，插件根据 VS Code 完成的移动或复制以及落点选区识别拖放。拖回原选区由编辑器处理。请保持 `editor.dragAndDrop` 开启。
+- VS Code 先完成内部拖放，插件再调整缩进。如果缩进发生变化，第一次撤销可恢复调整前的缩进，第二次撤销可还原拖放。若落点选区已改变，插件会跳过调整。
+- 从其他应用拖入纯文本时使用 VS Code 的 `editor.dropIntoEditor.enabled` 功能。文件和链接资源由原有的处理程序接收。多光标和跨编辑器移动不由插件模拟。
 
 ## 换行与大括号包裹
 
@@ -65,7 +80,7 @@ void start() {
 
 ## C/C++ 粘贴规则
 
-1. **确定起点**。光标或选区起点左侧没有非空白字符时，根据上文定位首行，替换左侧缩进并忽略粘贴首行的前导空格和 Tab。光标在行首、缩进中间或紧贴第一个字符之前都符合条件。左侧已有文字时从原位置插入，首行原样保留。
+1. **确定起点**。忽略每行原有的前导空格和 Tab，包括首行和空行。插入点左侧只有空白时，根据上文定位首行并替换左侧缩进。左侧已有文字时，保留原来的插入位置，首行从该位置开始，不带入复制时的缩进。
 2. **逐行计算**。从文件开头读取到光标，接着逐行处理粘贴内容。圆括号内的跨行参数对齐到左括号之后。代码块、无花括号的控制语句和嵌套的 `else` 会按语法层级排版。`case`、`default` 和访问说明符与所在块的起始行对齐。
 3. **接回原文**。光标右侧或选区末端之后的所有字符直接跟在粘贴末尾，包括空格和 Tab。光标停在粘贴内容与原文之间。
 
@@ -97,7 +112,7 @@ if (ready) {
 ## 适用范围
 
 - C、C++、CUDA C++、Objective-C 和 Objective-C++ 使用新引擎。其他语言继续使用通用规则。
-- C/C++ 预处理指令通常顶格。原始字符串内部、反斜杠续行保留已有空白。引擎跟踪词法状态，不展开宏，也不计算条件编译分支，复杂宏和不完整的代码仍可能需要手动调整。
+- C/C++ 预处理指令通常顶格，粘贴和拖放的宏续行统一缩进一级。原始字符串和跨行字符串字面量中的空白属于字符串内容，按原样保留。引擎不展开宏，也不计算条件编译分支，复杂宏和不完整的代码仍可能需要手动调整。
 - 根据目标编辑器的缩进宽度、Tab 宽度和空格设置生成缩进。从第二行起，空行和只有空格或 Tab 的行也按所在层级缩进。连续空行不会改变层级。
 - 粘贴内容以换行结束时，最后一行也会补齐缩进，光标停在缩进之后。若启用了保存时删除行尾空格，保存文件时编辑器可能会清除空行上的缩进。
 - 插件通过括号、常见控制语句、Python 冒号和 HTML/XML 标签等线索判断层级。它不会运行代码格式化工具或改写行内内容。
@@ -111,6 +126,7 @@ if (ready) {
 | 设置 | 默认值 | 作用 |
 | --- | --- | --- |
 | `smartIndent.enabled` | `true` | 智能缩进总开关 |
+| `smartIndent.indentOnDrop` | `true` | 拖动选区和拖入纯文本时重新计算缩进 |
 | `smartIndent.indentOnEnter` | `true` | 按 Enter 时计算下一行缩进 |
 | `smartIndent.wrapSelection` | `true` | 选中多行并按 `{` 时包裹并调整缩进 |
 | `smartIndent.alignToCursor` | `true` | 仅用于通用规则。开启时按插入列对齐，关闭时按行首缩进对齐。C/C++ 使用语法上下文 |
@@ -119,10 +135,12 @@ if (ready) {
 
 ## 实现参考
 
+v1.7.0 参考了小熊猫 C++ 的 [QSynEdit::dropEvent](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/qsynedit.cpp#L6676-L6773) 和 VS Code 的 [DragAndDropCommand](https://github.com/microsoft/vscode/blob/main/src/vs/editor/contrib/dnd/browser/dragAndDropCommand.ts)。拖放和粘贴共用一套插入逻辑。
+
 v1.6.0 参考了小熊猫 C++ 的 [QSynEdit 换行逻辑](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/qsynedit.cpp#L2385-L2455) 和 [Editor::handleBraceCompletion 选区处理](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/RedPandaIDE/src/editor.cpp#L2666-L2745)。
 
 C/C++ 引擎参考了 [Red Panda C++ v3.5](https://github.com/royqh1979/RedPanda-CPP/tree/v3.5) 的 [QSynEdit 粘贴流程](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/qsynedit.cpp#L5755-L5851)、[CppFormatter 缩进计算](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/formatter/cppformatter.cpp#L24-L193) 和 [CppSyntaxer 语法状态](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/syntaxer/cpp.cpp)。本插件使用 JavaScript 独立实现，保留 VS Code 原生整行粘贴和选区右侧原文。
 
 ## 开发
 
-用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js test/cpp.test.js test/editing.test.js` 测试缩进规则。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。
+用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js` 测试缩进规则。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。

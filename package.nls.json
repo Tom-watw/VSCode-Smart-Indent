@@ -1,9 +1,10 @@
 {
   "name": "Smart Indent",
-  "description": "Indent code on paste, on Enter and when wrapping a selection in braces. Supports spaces and tabs.",
+  "description": "Indent code when pasting, dragging text, pressing Enter or wrapping a selection in braces. Supports spaces and tabs.",
   "newLine": "Smart Indent: Insert New Line",
   "wrapBraces": "Smart Indent: Wrap Selection in Braces",
-  "enabled": "Enable smart indentation for paste, Enter and brace wrapping.",
+  "enabled": "Enable smart indentation for paste, drag and drop, Enter and brace wrapping.",
+  "indentOnDrop": "Recalculate indentation when moving or copying selected text by dragging, or dropping plain text from another app.",
   "indentOnEnter": "Indent new lines according to C/C++ statements and braces.",
   "wrapSelection": "Wrap selected lines in braces and reindent them in C/C++.",
   "alignToCursor": "Align pasted lines to the cursor in generic mode. C/C++ uses syntax instead."
