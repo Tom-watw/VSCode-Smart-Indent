@@ -1,68 +1,78 @@
 {
-  "name": "relative-paste",
-  "displayName": "智能缩进",
-  "description": "参考小熊猫 C++，在换行、用大括号包裹选区和粘贴时自动调整缩进，支持空格和 Tab。",
+  "name": "smart-indent",
+  "displayName": "%name%",
+  "description": "%description%",
   "publisher": "local-tools",
-  "version": "1.6.0",
-  "engines": { "vscode": "^1.100.0" },
-  "categories": ["Other"],
+  "version": "1.6.1",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
   "main": "./src/extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": true },
-    "virtualWorkspaces": { "supported": true }
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": true
+    }
   },
   "contributes": {
     "commands": [
       {
-        "command": "relativePaste.newLine",
-        "title": "智能缩进：换行",
+        "command": "smartIndent.newLine",
+        "title": "%newLine%",
         "enablement": "!editorReadonly && !editorHasSelection && !editorHasMultipleSelections && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/"
       },
       {
-        "command": "relativePaste.wrapBraces",
-        "title": "智能缩进：用大括号包裹选区",
+        "command": "smartIndent.wrapBraces",
+        "title": "%wrapBraces%",
         "enablement": "!editorReadonly && editorHasSelection && !editorHasMultipleSelections && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/"
       }
     ],
     "keybindings": [
       {
-        "command": "relativePaste.newLine",
+        "command": "smartIndent.newLine",
         "key": "enter",
-        "when": "editorTextFocus && !editorReadonly && !editorHasSelection && !editorHasMultipleSelections && !isComposing && !suggestWidgetVisible && !inSnippetMode && !renameInputVisible && !inlineChatFocused && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/ && config.relativePaste.enabled && config.relativePaste.indentOnEnter"
+        "when": "editorTextFocus && !editorReadonly && !editorHasSelection && !editorHasMultipleSelections && !isComposing && !suggestWidgetVisible && !inSnippetMode && !renameInputVisible && !inlineChatFocused && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/ && config.smartIndent.enabled && config.smartIndent.indentOnEnter && !smartIndent.legacyActive"
       },
       {
-        "command": "relativePaste.wrapBraces",
+        "command": "smartIndent.wrapBraces",
         "key": "shift+[",
-        "when": "editorTextFocus && !editorReadonly && editorHasSelection && !editorHasMultipleSelections && !isComposing && !inSnippetMode && !renameInputVisible && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/ && config.relativePaste.enabled && config.relativePaste.wrapSelection"
+        "when": "editorTextFocus && !editorReadonly && editorHasSelection && !editorHasMultipleSelections && !isComposing && !inSnippetMode && !renameInputVisible && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/ && config.smartIndent.enabled && config.smartIndent.wrapSelection && !smartIndent.legacyActive"
       }
     ],
     "configuration": {
-      "title": "智能缩进",
+      "title": "%name%",
       "properties": {
-        "relativePaste.enabled": {
+        "smartIndent.enabled": {
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "启用智能缩进，包括粘贴、换行和大括号包裹。"
+          "description": "%enabled%"
         },
-        "relativePaste.indentOnEnter": {
+        "smartIndent.indentOnEnter": {
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "在 C/C++ 中按 Enter 时根据语句和括号层级自动缩进。"
+          "description": "%indentOnEnter%"
         },
-        "relativePaste.wrapSelection": {
+        "smartIndent.wrapSelection": {
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "在 C/C++ 中选中多行后按 { 时，用大括号包裹选区并重新计算缩进。"
+          "description": "%wrapSelection%"
         },
-        "relativePaste.alignToCursor": {
+        "smartIndent.alignToCursor": {
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "仅用于通用缩进。在文字后粘贴时，后续行以光标所在列为基准。C/C++ 始终根据语法结构定位。"
+          "description": "%alignToCursor%"
         }
       }
     }

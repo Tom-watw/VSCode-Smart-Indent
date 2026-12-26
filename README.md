@@ -1,12 +1,12 @@
-# 智能缩进
+# Smart Indent · 智能缩进
 
 v1.6.0 新增了换行时自动缩进和用大括号包裹多行选区。两项功能与粘贴共用 C/C++ 缩进规则，支持空格和 Tab。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
 
 ## 安装
 
-[下载智能缩进 v1.6.0 安装包](./relative-paste-1.6.0.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
+[下载智能缩进 v1.6.1 安装包](./smart-indent-1.6.1.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
 
-在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `relative-paste-1.6.0.vsix`。插件沿用扩展 ID `local-tools.relative-paste`，可以直接覆盖升级，原设置保留。
+在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.6.1.vsix`。新版扩展 ID 为 `local-tools.smart-indent`。升级时请先禁用旧版 `local-tools.relative-paste`，再安装新版并执行“开发人员: 重新加载窗口”。如曾自定义设置或快捷键，请将其中的 `relativePaste.` 前缀改为 `smartIndent.`。
 
 ## 换行与大括号包裹
 
@@ -106,14 +106,14 @@ if (ready) {
 
 ## 设置
 
-在设置中搜索 `relativePaste`。
+在设置中搜索 `smartIndent`。
 
 | 设置 | 默认值 | 作用 |
 | --- | --- | --- |
-| `relativePaste.enabled` | `true` | 智能缩进总开关 |
-| `relativePaste.indentOnEnter` | `true` | 按 Enter 时计算下一行缩进 |
-| `relativePaste.wrapSelection` | `true` | 选中多行并按 `{` 时包裹并调整缩进 |
-| `relativePaste.alignToCursor` | `true` | 仅用于通用规则。开启时按插入列对齐，关闭时按行首缩进对齐。C/C++ 使用语法上下文 |
+| `smartIndent.enabled` | `true` | 智能缩进总开关 |
+| `smartIndent.indentOnEnter` | `true` | 按 Enter 时计算下一行缩进 |
+| `smartIndent.wrapSelection` | `true` | 选中多行并按 `{` 时包裹并调整缩进 |
+| `smartIndent.alignToCursor` | `true` | 仅用于通用规则。开启时按插入列对齐，关闭时按行首缩进对齐。C/C++ 使用语法上下文 |
 
 若粘贴没有触发，请确认 VS Code 的 `editor.pasteAs.enabled` 已开启。如果有其他扩展优先处理粘贴，可在“粘贴为…”中选择“重新计算缩进并粘贴”，或将 `"text.relativeIndent"` 放到 `editor.pasteAs.preferences` 数组首位。临时跳过插件时使用“粘贴为文本”。
 

@@ -5,7 +5,7 @@ const { planPaste, cppLanguages } = require('./indent');
 const { documentChanged, stateBefore, planNewLine, planWrap } = require('./editing');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
-const lineCopyMime = 'application/vnd.local-tools.relative-paste.line';
+const lineCopyMime = 'application/vnd.local-tools.smart-indent.line';
 
 async function isLineCopy(data, text) {
   // VS Code exposes this metadata on editor copies, including across windows.
@@ -58,7 +58,7 @@ const provider = {
   async provideDocumentPasteEdits(document, ranges, data, context, token) {
     if (ranges.length !== 1 || token.isCancellationRequested) return;
     if (context.only && !context.only.contains(kind)) return;
-    const config = vscode.workspace.getConfiguration('relativePaste', document);
+    const config = vscode.workspace.getConfiguration('smartIndent', document);
     if (!config.get('enabled', true)) return;
     const text = await data.get('text/plain')?.asString();
     if (!text || token.isCancellationRequested) return;
@@ -116,7 +116,7 @@ function smartEdit(wrap) {
   if (!editor) return;
   const { document, selection } = editor;
   const native = () => vscode.commands.executeCommand('default:type', { text: wrap ? '{' : '\n' });
-  const config = vscode.workspace.getConfiguration('relativePaste', document);
+  const config = vscode.workspace.getConfiguration('smartIndent', document);
   if (!cppLanguages.has(document.languageId) || editor.selections.length !== 1 ||
       !config.get('enabled') || !config.get(wrap ? 'wrapSelection' : 'indentOnEnter') ||
       (wrap ? selection.isSingleLine : !selection.isEmpty)) return native();
@@ -148,11 +148,26 @@ function smartEdit(wrap) {
   return insert(editor, new vscode.Range(plan.replacePrefix ? line.range.start : start, end), plan.text);
 }
 
-function activate(context) {
+async function activate(context) {
+  // The former package can still own Enter, Shift+[ and the paste provider.
+  const legacy = !!vscode.extensions.getExtension('local-tools.relative-paste');
+  await vscode.commands.executeCommand('setContext', 'smartIndent.legacyActive', legacy);
+  if (legacy) {
+    const chinese = vscode.env.language === 'zh-cn';
+    const manage = chinese ? '查看旧版' : 'Show previous extension';
+    vscode.window.showWarningMessage(chinese
+      ? '智能缩进已暂停。请禁用旧版 local-tools.relative-paste，然后重新加载窗口。'
+      : 'Smart Indent is paused. Disable local-tools.relative-paste and reload the window.',
+    manage).then(choice => {
+      if (choice === manage) return vscode.commands.executeCommand(
+        'workbench.extensions.search', '@id:local-tools.relative-paste');
+    });
+    return;
+  }
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument(documentChanged),
-    vscode.commands.registerCommand('relativePaste.newLine', () => smartEdit(false)),
-    vscode.commands.registerCommand('relativePaste.wrapBraces', () => smartEdit(true))
+    vscode.commands.registerCommand('smartIndent.newLine', () => smartEdit(false)),
+    vscode.commands.registerCommand('smartIndent.wrapBraces', () => smartEdit(true))
   );
   context.subscriptions.push(vscode.languages.registerDocumentPasteEditProvider(
     '*', provider, {

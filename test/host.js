@@ -66,11 +66,11 @@ async function testEditing(insertSpaces) {
   const check = (line, column) => assert.ok(view.selection.isEqual(caret(line, column)),
     'Expected caret at ' + [line, column] + ', got ' + JSON.stringify(view.selection));
   view.selection = caret(1, header.length);
-  await command('relativePaste.newLine');
+  await command('smartIndent.newLine');
   assert.equal(doc.lineAt(2).text, unit.repeat(2));
   check(2, 2 * unit.length);
   await command('type', { text: 'work();' });
-  await command('relativePaste.newLine');
+  await command('smartIndent.newLine');
   assert.equal(doc.lineAt(3).text, unit);
   check(3, unit.length);
   await command('undo');
@@ -86,21 +86,21 @@ async function testEditing(insertSpaces) {
   for (const selection of [new vscode.Selection(2, 4, 3, body[3].length),
     new vscode.Selection(4, 0, 2, 0), new vscode.Selection(2, 0, 4, unit.length)]) {
     editor.selection = selection;
-    await command('relativePaste.wrapBraces');
+    await command('smartIndent.wrapBraces');
     assert.equal(target.getText(), wrapped.join('\r\n'));
     assert.ok(editor.selection.isEqual(caret(5, unit.length + 1)));
     await command('undo');
     assert.equal(target.getText(), body.join('\r\n'));
   }
   editor.selection = new vscode.Selection(3, 3, 3, 7);
-  await command('relativePaste.wrapBraces');
+  await command('smartIndent.wrapBraces');
   assert.equal(target.lineAt(3).text, '   {done}();');
 
   const pair = await vscode.workspace.openTextDocument({ content: 'void f() {  }', language });
   const pairView = await vscode.window.showTextDocument(pair);
   pairView.options = { tabSize: 4, indentSize: 4, insertSpaces };
   pairView.selection = caret(0, 10);
-  await command('relativePaste.newLine');
+  await command('smartIndent.newLine');
   assert.equal(pair.getText().replace(/\r\n/g, '\n'), 'void f() {\n' + unit + '\n}');
   assert.ok(pairView.selection.isEqual(caret(1, unit.length)));
   await command('undo');
@@ -109,9 +109,9 @@ async function testEditing(insertSpaces) {
 
 // Run inside an isolated VS Code extension host without touching the system clipboard.
 async function run() {
-  const extension = vscode.extensions.getExtension('local-tools.relative-paste');
+  const extension = vscode.extensions.getExtension('local-tools.smart-indent');
   await extension.activate();
-  assert.equal(extension.packageJSON.displayName, '智能缩进');
+  assert.equal(extension.packageJSON.displayName, vscode.env.language === 'zh-cn' ? '智能缩进' : 'Smart Indent');
   for (const insertSpaces of [true, false]) await testEditing(insertSpaces);
   const tokenSource = new vscode.CancellationTokenSource();
   const token = tokenSource.token;

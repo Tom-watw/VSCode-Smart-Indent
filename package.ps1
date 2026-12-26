@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $package = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json
+$labels = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'package.nls.json') | ConvertFrom-Json
 $target = Join-Path $PSScriptRoot "$($package.name)-$($package.version).vsix"
 
 function Add-ArchiveText($Archive, $Name, $Content) {
@@ -13,8 +14,8 @@ $manifest = @"
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
     <Identity Language="en-US" Id="$($package.name)" Version="$($package.version)" Publisher="$($package.publisher)" />
-    <DisplayName>$([Security.SecurityElement]::Escape($package.displayName))</DisplayName>
-    <Description xml:space="preserve">$([Security.SecurityElement]::Escape($package.description))</Description>
+    <DisplayName>$([Security.SecurityElement]::Escape($labels.name))</DisplayName>
+    <Description xml:space="preserve">$([Security.SecurityElement]::Escape($labels.description))</Description>
     <Categories>Other</Categories>
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="$($package.engines.vscode)" />
@@ -48,7 +49,7 @@ try {
         Add-ArchiveText $archive 'extension.vsixmanifest' $manifest
         Add-ArchiveText $archive '[Content_Types].xml' $types
         [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot 'LICENSE'), 'extension/LICENSE.txt')
-        foreach ($file in 'package.json', 'README.md', 'src/extension.js', 'src/editing.js', 'src/indent.js', 'src/columns.js', 'src/cppLexer.js', 'src/cpp.js', 'src/generic.js') {
+        foreach ($file in 'package.json', 'package.nls.json', 'package.nls.zh-cn.json', 'README.md', 'src/extension.js', 'src/editing.js', 'src/indent.js', 'src/columns.js', 'src/cppLexer.js', 'src/cpp.js', 'src/generic.js') {
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot $file), "extension/$file")
         }
     } finally { $archive.Dispose() }
