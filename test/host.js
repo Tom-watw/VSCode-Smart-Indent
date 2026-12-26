@@ -53,10 +53,66 @@ async function testLineCopy(token) {
   assert.equal(await provide(5), undefined, 'empty source line');
 }
 
+async function testEditing(insertSpaces) {
+  const unit = insertSpaces ? '    ' : '\t';
+  const language = insertSpaces ? 'cpp' : 'c';
+  const command = vscode.commands.executeCommand;
+  const header = unit + 'for (int i = 0; i < n; ++i)';
+  const original = ['void f() {', header, '}'].join('\n');
+  const doc = await vscode.workspace.openTextDocument({ content: original, language });
+  const view = await vscode.window.showTextDocument(doc);
+  view.options = { tabSize: 4, indentSize: 4, insertSpaces };
+  const caret = (line, column) => new vscode.Selection(line, column, line, column);
+  const check = (line, column) => assert.ok(view.selection.isEqual(caret(line, column)),
+    'Expected caret at ' + [line, column] + ', got ' + JSON.stringify(view.selection));
+  view.selection = caret(1, header.length);
+  await command('relativePaste.newLine');
+  assert.equal(doc.lineAt(2).text, unit.repeat(2));
+  check(2, 2 * unit.length);
+  await command('type', { text: 'work();' });
+  await command('relativePaste.newLine');
+  assert.equal(doc.lineAt(3).text, unit);
+  check(3, unit.length);
+  await command('undo');
+  assert.equal(doc.lineAt(2).text, unit.repeat(2) + 'work();');
+  assert.equal(doc.lineAt(3).text, '}');
+
+  const body = ['void f() {', header, '    call("$1");', '   done();', unit + 'next();', '}'];
+  const target = await vscode.workspace.openTextDocument({ content: body.join('\r\n'), language });
+  const editor = await vscode.window.showTextDocument(target);
+  editor.options = { tabSize: 4, indentSize: 4, insertSpaces };
+  const wrapped = ['void f() {', header, unit + '{', unit.repeat(2) + 'call("$1");',
+    unit.repeat(2) + 'done();', unit + '}', unit + 'next();', '}'];
+  for (const selection of [new vscode.Selection(2, 4, 3, body[3].length),
+    new vscode.Selection(4, 0, 2, 0), new vscode.Selection(2, 0, 4, unit.length)]) {
+    editor.selection = selection;
+    await command('relativePaste.wrapBraces');
+    assert.equal(target.getText(), wrapped.join('\r\n'));
+    assert.ok(editor.selection.isEqual(caret(5, unit.length + 1)));
+    await command('undo');
+    assert.equal(target.getText(), body.join('\r\n'));
+  }
+  editor.selection = new vscode.Selection(3, 3, 3, 7);
+  await command('relativePaste.wrapBraces');
+  assert.equal(target.lineAt(3).text, '   {done}();');
+
+  const pair = await vscode.workspace.openTextDocument({ content: 'void f() {  }', language });
+  const pairView = await vscode.window.showTextDocument(pair);
+  pairView.options = { tabSize: 4, indentSize: 4, insertSpaces };
+  pairView.selection = caret(0, 10);
+  await command('relativePaste.newLine');
+  assert.equal(pair.getText().replace(/\r\n/g, '\n'), 'void f() {\n' + unit + '\n}');
+  assert.ok(pairView.selection.isEqual(caret(1, unit.length)));
+  await command('undo');
+  assert.equal(pair.getText(), 'void f() {  }');
+}
+
 // Run inside an isolated VS Code extension host without touching the system clipboard.
 async function run() {
   const extension = vscode.extensions.getExtension('local-tools.relative-paste');
   await extension.activate();
+  assert.equal(extension.packageJSON.displayName, '智能缩进');
+  for (const insertSpaces of [true, false]) await testEditing(insertSpaces);
   const tokenSource = new vscode.CancellationTokenSource();
   const token = tokenSource.token;
   await testLineCopy(token);
@@ -151,6 +207,14 @@ async function run() {
       const expected = ['void f() {', indent + 'if (x) {', indent.repeat(2) + 'foo(a,',
         indent.repeat(3) + 'b);', indent + '}', '}'];
       assert.equal(target.getText().replace(/\r\n/g, '\n'), expected.join('\n'));
+      await vscode.commands.executeCommand('undo');
+      assert.equal(target.getText().replace(/\r\n/g, '\n'), original);
+      const raw = 'auto s = R"tag(first  \t \n  second  \n\t)tag";';
+      view.selection = selection;
+      setText('\t ' + raw.replace(/\n/g, '\r\n'));
+      const [literal] = await provider.provideDocumentPasteEdits(target, [selection], data, {}, token);
+      assert.ok(await vscode.workspace.applyEdit(literal.additionalEdit));
+      assert.equal(target.getText().replace(/\r\n/g, '\n'), 'void f() {\n' + indent + raw + '\n}');
       await vscode.commands.executeCommand('undo');
       assert.equal(target.getText().replace(/\r\n/g, '\n'), original);
     }

@@ -21,6 +21,14 @@ class CppIndent {
     this.step = insertSpaces && Number.isInteger(indentSize) && indentSize > 0 ? indentSize : tabSize;
   }
 
+  fork() {
+    // Frames and alternative lists are replaced, never mutated in place.
+    const copy = Object.assign(Object.create(CppIndent.prototype), this);
+    copy.lexer = Object.assign(new CppLexer(), this.lexer);
+    copy.stack = this.stack.slice();
+    return copy;
+  }
+
   // A label belongs to the enclosing block. It does not close that block.
   desired(tokens, body, inDoc) {
     const first = tokens[0]?.value;
@@ -33,7 +41,7 @@ class CppIndent {
     }
     if (first === ']' && top?.kind === '[') return top.width;
     if (first === '{' && top?.kind === 'statement') return top.width;
-    if (first === 'else' && this.alternatives.length) return this.alternatives[0];
+    if (first === 'else' && this.alternatives.length) return this.alternatives[0].width;
     return top ? top.width + this.step : 0;
   }
 
@@ -43,7 +51,8 @@ class CppIndent {
     const alternatives = [];
     while (this.stack.at(-1)?.kind === 'statement') {
       const frame = this.stack.pop();
-      if (frame.keyword === 'if') alternatives.push(frame.width);
+      this.completedWidth = frame.returnWidth;
+      if (frame.keyword === 'if') alternatives.push(frame);
       if (frame.outer) alternatives.push(...frame.outer);
     }
     return alternatives;
@@ -59,12 +68,16 @@ class CppIndent {
       const top = this.stack.at(-1);
       if (controls.has(value)) {
         if (value === 'if' && previous === 'else' && top?.kind === 'statement') {
-          top.keyword = 'if';
+          this.stack[this.stack.length - 1] = { ...top, keyword: 'if' };
         } else {
           const outer = value === 'else' ? this.alternatives.slice(1) : undefined;
-          this.stack.push({ kind: 'statement', keyword: value, width, outer });
+          const parent = value === 'else' ? this.alternatives[0] : top;
+          const returnWidth = parent?.kind === 'statement' ? parent.returnWidth : width;
+          this.stack.push({ kind: 'statement', keyword: value, width, outer, returnWidth });
         }
       } else if (value === ';') {
+        // A semicolon inside for (...) has a parenthesis frame on top.
+        this.completedWidth = undefined;
         this.alternatives = this.finishStatements();
       } else if (value === '{') {
         const anchor = top?.kind === 'statement' ? top.width : closedParen?.width ?? width;
@@ -94,6 +107,8 @@ class CppIndent {
     const inDoc = this.lexer.doc;
     const preserve = !format || this.lexer.keepWhitespace;
     const tokens = this.lexer.read(body + suffix);
+    this.lastToken = tokens.at(-1)?.value;
+    this.completedWidth = undefined;
     const width = preserve ? columnAfter(original, this.tabSize) : this.desired(tokens, body, inDoc);
     if (!inDoc && this.lexer.doc) this.docColumn = width;
     if (tokens[0]?.value !== '#') this.update(tokens, body, width);
@@ -104,11 +119,16 @@ class CppIndent {
 function formatCpp(text, prefix, suffix, options, preceding) {
   const state = new CppIndent(options);
   for (const line of preceding) state.line(line, false);
+  return formatBlock(state, text, prefix, suffix);
+}
 
+function formatBlock(state, text, prefix, suffix) {
   const parts = text.split(/(\r\n|\r|\n)/);
   const replacePrefix = !/\S/.test(prefix) && !state.lexer.keepWhitespace;
   if (replacePrefix) {
-    parts[0] = state.line(parts[0].trim(), true);
+    // Only line() may remove leading indentation. Trailing whitespace can
+    // already be part of a raw string literal on the first pasted line.
+    parts[0] = state.line(parts[0], true);
   } else {
     state.line(prefix + parts[0], false);
   }
@@ -120,4 +140,4 @@ function formatCpp(text, prefix, suffix, options, preceding) {
   return { text: parts.join(''), replacePrefix };
 }
 
-module.exports = { formatCpp };
+module.exports = { CppIndent, formatBlock, formatCpp };

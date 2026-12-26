@@ -56,6 +56,15 @@ for (const insertSpaces of [true, false]) {
     }).text, unit + raw + '\n' + macro + '\n' + unit + 'next();');
   });
 
+  test(style + ' - preserve trailing whitespace where a pasted raw string starts', () => {
+    for (const eol of ['\n', '\r\n']) {
+      const literal = ['auto s = R"tag(first  \t ', '   second  ', '\t)tag";'].join(eol);
+      assert.deepEqual(paste('  \t' + literal, {
+        ...options, prefix: '\t ', preceding: ['void f() {']
+      }), { text: unit + literal, replacePrefix: true });
+    }
+  });
+
   test(style + ' - existing syntax, not cursor column, determines continuation', () => {
     const prefix = unit + 'auto n = sum(';
     const result = paste('x,\ny);\nnext();', { ...options, preceding: ['void f() {'], prefix });

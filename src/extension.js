@@ -2,6 +2,7 @@
 
 const vscode = require('vscode');
 const { planPaste, cppLanguages } = require('./indent');
+const { documentChanged, stateBefore, planNewLine, planWrap } = require('./editing');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
 const lineCopyMime = 'application/vnd.local-tools.relative-paste.line';
@@ -103,7 +104,56 @@ const provider = {
   }
 };
 
+function insert(editor, range, before, after = '') {
+  const snippet = new vscode.SnippetString().appendText(before).appendTabstop(0).appendText(after);
+  return editor.insertSnippet(snippet, range, {
+    undoStopBefore: true, undoStopAfter: true, keepWhitespace: true
+  });
+}
+
+function smartEdit(wrap) {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return;
+  const { document, selection } = editor;
+  const native = () => vscode.commands.executeCommand('default:type', { text: wrap ? '{' : '\n' });
+  const config = vscode.workspace.getConfiguration('relativePaste', document);
+  if (!cppLanguages.has(document.languageId) || editor.selections.length !== 1 ||
+      !config.get('enabled') || !config.get(wrap ? 'wrapSelection' : 'indentOnEnter') ||
+      (wrap ? selection.isSingleLine : !selection.isEmpty)) return native();
+
+  const { start } = selection;
+  const line = document.lineAt(start.line);
+  const prefix = line.text.slice(0, start.character);
+  const state = stateBefore(document, start.line, editor.options);
+  if (!wrap) {
+    const plan = planNewLine(state, prefix, line.text.slice(start.character));
+    if (!plan) return native();
+    const range = new vscode.Range(plan.replacePrefix ? line.range.start : start,
+      start.translate(0, plan.skip));
+    return insert(editor, range, plan.before, plan.after);
+  }
+
+  // A line selection may include the newline and some indentation of the
+  // following line. Leave both outside the edit to preserve that line exactly.
+  let { end } = selection;
+  if (!/\S/.test(prefix) && end.character <= document.lineAt(end.line).firstNonWhitespaceCharacterIndex) {
+    end = document.lineAt(end.line - 1).range.end;
+  }
+  const selected = document.getText(new vscode.Range(start, end));
+  const suffix = document.lineAt(end.line).text.slice(end.character);
+  let previous = '';
+  for (let i = start.line - 1; i >= 0 && !previous.trim(); i--) previous = document.lineAt(i).text;
+  const plan = planWrap(state, prefix, selected, suffix, previous);
+  if (!plan) return native();
+  return insert(editor, new vscode.Range(plan.replacePrefix ? line.range.start : start, end), plan.text);
+}
+
 function activate(context) {
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeTextDocument(documentChanged),
+    vscode.commands.registerCommand('relativePaste.newLine', () => smartEdit(false)),
+    vscode.commands.registerCommand('relativePaste.wrapBraces', () => smartEdit(true))
+  );
   context.subscriptions.push(vscode.languages.registerDocumentPasteEditProvider(
     '*', provider, {
       providedPasteEditKinds: [kind],

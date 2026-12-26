@@ -1,9 +1,9 @@
 {
   "name": "relative-paste",
-  "displayName": "智能粘贴缩进",
-  "description": "参考小熊猫 C++ 的逐行粘贴逻辑，按代码结构计算缩进，支持空格和 Tab，保留 VS Code 原生整行粘贴。",
+  "displayName": "智能缩进",
+  "description": "参考小熊猫 C++，在换行、用大括号包裹选区和粘贴时自动调整缩进，支持空格和 Tab。",
   "publisher": "local-tools",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "engines": { "vscode": "^1.100.0" },
   "categories": ["Other"],
   "main": "./src/extension.js",
@@ -13,14 +13,50 @@
     "virtualWorkspaces": { "supported": true }
   },
   "contributes": {
+    "commands": [
+      {
+        "command": "relativePaste.newLine",
+        "title": "智能缩进：换行",
+        "enablement": "!editorReadonly && !editorHasSelection && !editorHasMultipleSelections && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/"
+      },
+      {
+        "command": "relativePaste.wrapBraces",
+        "title": "智能缩进：用大括号包裹选区",
+        "enablement": "!editorReadonly && editorHasSelection && !editorHasMultipleSelections && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "relativePaste.newLine",
+        "key": "enter",
+        "when": "editorTextFocus && !editorReadonly && !editorHasSelection && !editorHasMultipleSelections && !isComposing && !suggestWidgetVisible && !inSnippetMode && !renameInputVisible && !inlineChatFocused && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/ && config.relativePaste.enabled && config.relativePaste.indentOnEnter"
+      },
+      {
+        "command": "relativePaste.wrapBraces",
+        "key": "shift+[",
+        "when": "editorTextFocus && !editorReadonly && editorHasSelection && !editorHasMultipleSelections && !isComposing && !inSnippetMode && !renameInputVisible && editorLangId =~ /^(c|cpp|cuda-cpp|objective-c|objective-cpp)$/ && config.relativePaste.enabled && config.relativePaste.wrapSelection"
+      }
+    ],
     "configuration": {
-      "title": "智能粘贴缩进",
+      "title": "智能缩进",
       "properties": {
         "relativePaste.enabled": {
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "起点左侧只有空白时自动定位首行，后续行按粘贴内容重新缩进。"
+          "description": "启用智能缩进，包括粘贴、换行和大括号包裹。"
+        },
+        "relativePaste.indentOnEnter": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "在 C/C++ 中按 Enter 时根据语句和括号层级自动缩进。"
+        },
+        "relativePaste.wrapSelection": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "在 C/C++ 中选中多行后按 { 时，用大括号包裹选区并重新计算缩进。"
         },
         "relativePaste.alignToCursor": {
           "type": "boolean",
@@ -32,6 +68,6 @@
     }
   },
   "scripts": {
-    "test": "node --test test/indent.test.js test/cpp.test.js"
+    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js"
   }
 }
