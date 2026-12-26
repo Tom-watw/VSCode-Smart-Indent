@@ -1,7 +1,7 @@
 'use strict';
 
 const vscode = require('vscode');
-const { reindent } = require('./indent');
+const { planPaste, cppLanguages } = require('./indent');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
 const lineCopyMime = 'application/vnd.local-tools.relative-paste.line';
@@ -32,6 +32,18 @@ function getOptions(document) {
   return editor?.options;
 }
 
+function* precedingLines(document, end, token) {
+  // C++ blocks, raw strings and preprocessor continuations may start anywhere.
+  let start = 0;
+  if (!cppLanguages.has(document.languageId)) {
+    while (end > 0 && document.lineAt(end - 1).isEmptyOrWhitespace) end--;
+    start = Math.max(0, end - 250);
+  }
+  for (let line = start; line < end && !token.isCancellationRequested; line++) {
+    yield document.lineAt(line).text;
+  }
+}
+
 const provider = {
   prepareDocumentPaste(document, ranges, data, token) {
     if (token.isCancellationRequested || ranges.length !== 1) return;
@@ -59,33 +71,29 @@ const provider = {
     const [range] = ranges;
     const line = document.lineAt(range.start.line);
     const prefix = line.text.slice(0, range.start.character);
-    const adjustStart = !/\S/.test(prefix);
-    if (!adjustStart && !/[\r\n]/.test(text)) return;
+    if (/\S/.test(prefix) && !/[\r\n]/.test(text)) return;
 
     const options = getOptions(document);
     if (!options) return;
-    let contextLines;
-    if (adjustStart) {
-      let end = line.lineNumber;
-      while (end > 0 && document.lineAt(end - 1).isEmptyOrWhitespace) end--;
-      contextLines = [];
-      for (let i = Math.max(0, end - 250); i < end; i++) {
-        contextLines.push(document.lineAt(i).text);
+    const plan = planPaste({
+      text, prefix,
+      suffix: document.lineAt(range.end.line).text.slice(range.end.character),
+      preceding: precedingLines(document, range.start.line, token),
+      options: {
+        language: document.languageId,
+        tabSize: options.tabSize,
+        indentSize: options.indentSize,
+        insertSpaces: options.insertSpaces,
+        alignToCursor: config.get('alignToCursor', true)
       }
-    }
-    const adjusted = reindent(text, prefix, {
-      language: document.languageId,
-      tabSize: options.tabSize,
-      indentSize: options.indentSize,
-      insertSpaces: options.insertSpaces,
-      alignToCursor: config.get('alignToCursor', true)
-    }, contextLines);
+    });
+    if (token.isCancellationRequested) return;
 
     // A normal paste edit is re-indented by the snippet engine. Use a literal
     // snippet with keepWhitespace to apply our computed indentation exactly once.
-    const snippet = new vscode.SnippetString().appendText(adjusted).appendTabstop(0);
+    const snippet = new vscode.SnippetString().appendText(plan.text).appendTabstop(0);
     // Expand only to the left. Everything after the original selection stays literal.
-    const target = adjustStart ? new vscode.Range(line.range.start, range.end) : range;
+    const target = plan.replacePrefix ? new vscode.Range(line.range.start, range.end) : range;
     const replacement = vscode.SnippetTextEdit.replace(target, snippet);
     replacement.keepWhitespace = true;
     const edit = new vscode.DocumentPasteEdit('', '重新计算缩进并粘贴', kind);

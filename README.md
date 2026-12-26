@@ -1,12 +1,12 @@
 # 智能粘贴缩进
 
-在 VS Code 1.100 及以上版本中，使用 Ctrl+V、Cmd+V 或右键菜单粘贴即可。无需设置快捷键。
+在 VS Code 1.100 及以上版本中，使用 Ctrl+V、Cmd+V 或右键菜单粘贴即可。v1.5.0 为 C 和 C++ 重写了缩进引擎。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
 
 ## 安装
 
-[下载智能粘贴缩进 1.4.0 安装包](./relative-paste-1.4.0.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
+[下载智能粘贴缩进 1.5.0 安装包](./relative-paste-1.5.0.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
 
-在扩展视图中打开右上角的“…”菜单，选择“从 VSIX 安装…”，选中 `relative-paste-1.4.0.vsix`。如果 VS Code 提示重新加载窗口，请按提示操作。
+在扩展视图中打开右上角的“…”菜单，选择“从 VSIX 安装…”，选中 `relative-paste-1.5.0.vsix`。如果 VS Code 提示重新加载窗口，请按提示操作。
 
 ## 整行复制与粘贴
 
@@ -16,9 +16,9 @@ v1.4 恢复了 VS Code 的原生整行粘贴。开启 `editor.emptySelectionClip
 
 ## 示例
 
-在 `function start() {` 下一行的空行上粘贴以下代码。即使光标在第 1 列，或者空行上已有多余的空格，也无需手动调整光标。
+在 `void start() {` 下一行的空行上粘贴以下代码。即使光标在第 1 列，或者空行上已有多余的空格，也无需手动调整光标。
 
-```js
+```cpp
 if (ready) {
 run();
                 }
@@ -26,18 +26,18 @@ run();
 
 如果编辑器每级缩进 4 个空格，首行会自动缩进 4 个空格，代码块内部缩进 8 个空格，右花括号与首行对齐。
 
-```js
-function start() {
+```cpp
+void start() {
     if (ready) {
         run();
     }
 }
 ```
 
-## 普通文本粘贴规则
+## C/C++ 粘贴规则
 
 1. **确定起点**。光标或选区起点左侧没有非空白字符时，根据上文定位首行，替换左侧缩进并忽略粘贴首行的前导空格和 Tab。光标在行首、缩进中间或紧贴第一个字符之前都符合条件。左侧已有文字时从原位置插入，首行原样保留。
-2. **计算后续行**。从第二行到末行，先清除原有行首空格和 Tab，再以粘贴首行的位置和粘贴内容自身的结构计算缩进。原代码中的括号、注释和控制语句不会继续影响这些行。
+2. **逐行计算**。从文件开头读取到光标，接着逐行处理粘贴内容。圆括号内的跨行参数对齐到左括号之后。代码块、无花括号的控制语句和嵌套的 `else` 会按语法层级排版。`case`、`default` 和访问说明符与所在块的起始行对齐。
 3. **接回原文**。光标右侧或选区末端之后的所有字符直接跟在粘贴末尾，包括空格和 Tab。光标停在粘贴内容与原文之间。
 
 例如，假设每级缩进 4 个空格，`│` 代表光标，`·` 代表一个空格。在下方位置粘贴两行 `a` 和 `b`。
@@ -57,9 +57,18 @@ if (ready) {
 }
 ```
 
+## 空格与制表符
+
+点击 VS Code 状态栏中的“空格”或“制表符”即可选择当前文件的缩进方式。插件读取当前编辑器的实际设置，支持自动检测。
+
+- 空格模式使用 `editor.indentSize` 作为一级缩进。使用默认的 `tabSize` 时，一级等于 `editor.tabSize` 列。
+- Tab 模式以一个制表位为一级。对齐函数参数等非整数级位置时，先生成完整的 Tab，再用空格补齐剩余列。例如制表位宽度为 4 时，9 列缩进会生成两个 Tab 和一个空格。
+- 两种模式都按照下一个制表位计算已有 Tab 的宽度，保留字符串内容和行内空白。
+
 ## 适用范围
 
-- 推算首行时跳过紧邻的连续空行，最多分析之前的 250 行代码。没有上文时从第 1 列开始。
+- C、C++、CUDA C++、Objective-C 和 Objective-C++ 使用新引擎。其他语言继续使用通用规则。
+- C/C++ 预处理指令通常顶格。原始字符串内部、反斜杠续行保留已有空白。引擎跟踪词法状态，不展开宏，也不计算条件编译分支，复杂宏和不完整的代码仍可能需要手动调整。
 - 根据目标编辑器的缩进宽度、Tab 宽度和空格设置生成缩进。从第二行起，空行和只有空格或 Tab 的行也按所在层级缩进。连续空行不会改变层级。
 - 粘贴内容以换行结束时，最后一行也会补齐缩进，光标停在缩进之后。若启用了保存时删除行尾空格，保存文件时编辑器可能会清除空行上的缩进。
 - 插件通过括号、常见控制语句、Python 冒号和 HTML/XML 标签等线索判断层级。它不会运行代码格式化工具或改写行内内容。
@@ -73,10 +82,14 @@ if (ready) {
 | 设置 | 默认值 | 作用 |
 | --- | --- | --- |
 | `relativePaste.enabled` | `true` | 启用智能粘贴缩进 |
-| `relativePaste.alignToCursor` | `true` | 在文字后粘贴时，默认按插入列加上粘贴首行自带的缩进对齐。关闭时改用行首缩进加上粘贴首行自带的缩进 |
+| `relativePaste.alignToCursor` | `true` | 仅用于通用规则。开启时按插入列对齐，关闭时按行首缩进对齐。C/C++ 使用语法上下文 |
 
 若粘贴没有触发，请确认 VS Code 的 `editor.pasteAs.enabled` 已开启。如果有其他扩展优先处理粘贴，可在“粘贴为…”中选择“重新计算缩进并粘贴”，或将 `"text.relativeIndent"` 放到 `editor.pasteAs.preferences` 数组首位。临时跳过插件时使用“粘贴为文本”。
 
+## 实现参考
+
+C/C++ 引擎参考了 [Red Panda C++ v3.5](https://github.com/royqh1979/RedPanda-CPP/tree/v3.5) 的 [QSynEdit 粘贴流程](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/qsynedit.cpp#L5755-L5851)、[CppFormatter 缩进计算](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/formatter/cppformatter.cpp#L24-L193) 和 [CppSyntaxer 语法状态](https://github.com/royqh1979/RedPanda-CPP/blob/v3.5/libs/qsynedit/qsynedit/syntaxer/cpp.cpp)。本插件使用 JavaScript 独立实现，保留 VS Code 原生整行粘贴和选区右侧原文。
+
 ## 开发
 
-用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js` 测试缩进规则。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。
+用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js test/cpp.test.js` 测试缩进规则。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。

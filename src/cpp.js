@@ -1,0 +1,123 @@
+'use strict';
+
+// Behavioral reference: RedPanda-CPP v3.5, QSynEdit, CppSyntaxer and CppFormatter.
+// The stack stores source columns instead of references to mutable editor lines.
+const { CppLexer } = require('./cppLexer');
+const { columnAfter, leadingWhitespace, makeIndent } = require('./columns');
+
+const controls = new Set(['if', 'for', 'while', 'do', 'else', 'try', 'catch']);
+const labels = new Set(['case', 'default', 'public', 'protected', 'private']);
+const matching = new Map([['}', '{'], [')', '('], [']', '[']]);
+
+class CppIndent {
+  lexer = new CppLexer();
+  stack = [];
+  alternatives = [];
+  docColumn = 0;
+
+  constructor({ tabSize, indentSize, insertSpaces }) {
+    this.tabSize = tabSize;
+    this.spaces = insertSpaces;
+    this.step = insertSpaces && Number.isInteger(indentSize) && indentSize > 0 ? indentSize : tabSize;
+  }
+
+  // A label belongs to the enclosing block. It does not close that block.
+  desired(tokens, body, inDoc) {
+    const first = tokens[0]?.value;
+    const top = this.stack.at(-1);
+    if (first === '#') return 0;
+    if (inDoc) return this.docColumn + (body.startsWith('*') ? 1 : 2);
+    if (top?.kind === '(') return top.align;
+    if (first === '}' || (labels.has(first) && tokens.at(-1)?.value === ':')) {
+      return this.stack.findLast(frame => frame.kind === '{')?.width ?? 0;
+    }
+    if (first === ']' && top?.kind === '[') return top.width;
+    if (first === '{' && top?.kind === 'statement') return top.width;
+    if (first === 'else' && this.alternatives.length) return this.alternatives[0];
+    return top ? top.width + this.step : 0;
+  }
+
+  // Completing an unbraced nested statement can leave several possible
+  // "else" clauses. The closest unfinished "if" gets the first one.
+  finishStatements() {
+    const alternatives = [];
+    while (this.stack.at(-1)?.kind === 'statement') {
+      const frame = this.stack.pop();
+      if (frame.keyword === 'if') alternatives.push(frame.width);
+      if (frame.outer) alternatives.push(...frame.outer);
+    }
+    return alternatives;
+  }
+
+  update(tokens, body, width) {
+    let previous;
+    let closedParen;
+    let offset = 0;
+    let column = width;
+    for (const { value, at } of tokens) {
+      if (value !== 'else') this.alternatives = [];
+      const top = this.stack.at(-1);
+      if (controls.has(value)) {
+        if (value === 'if' && previous === 'else' && top?.kind === 'statement') {
+          top.keyword = 'if';
+        } else {
+          const outer = value === 'else' ? this.alternatives.slice(1) : undefined;
+          this.stack.push({ kind: 'statement', keyword: value, width, outer });
+        }
+      } else if (value === ';') {
+        this.alternatives = this.finishStatements();
+      } else if (value === '{') {
+        const anchor = top?.kind === 'statement' ? top.width : closedParen?.width ?? width;
+        this.stack.push({ kind: '{', width: anchor, after: this.finishStatements() });
+      } else if (value === '(' || value === '[') {
+        column = columnAfter(body.slice(offset, at + 1), this.tabSize, column);
+        offset = at + 1;
+        this.stack.push({ kind: value, width, align: column });
+      } else if (matching.has(value)) {
+        const open = matching.get(value);
+        const index = this.stack.findLastIndex(frame => frame.kind === open);
+        if (index >= 0) {
+          const frame = this.stack[index];
+          this.stack.length = index;
+          if (value === '}') this.alternatives = frame.after;
+          if (value === ')') closedParen = frame;
+        }
+      }
+      if (value !== ')') closedParen = undefined;
+      previous = value;
+    }
+  }
+
+  line(input, format, suffix = '') {
+    const original = leadingWhitespace(input);
+    const body = input.slice(original.length);
+    const inDoc = this.lexer.doc;
+    const preserve = !format || this.lexer.keepWhitespace;
+    const tokens = this.lexer.read(body + suffix);
+    const width = preserve ? columnAfter(original, this.tabSize) : this.desired(tokens, body, inDoc);
+    if (!inDoc && this.lexer.doc) this.docColumn = width;
+    if (tokens[0]?.value !== '#') this.update(tokens, body, width);
+    return preserve ? input : makeIndent(width, this.tabSize, this.spaces) + body;
+  }
+}
+
+function formatCpp(text, prefix, suffix, options, preceding) {
+  const state = new CppIndent(options);
+  for (const line of preceding) state.line(line, false);
+
+  const parts = text.split(/(\r\n|\r|\n)/);
+  const replacePrefix = !/\S/.test(prefix) && !state.lexer.keepWhitespace;
+  if (replacePrefix) {
+    parts[0] = state.line(parts[0].trim(), true);
+  } else {
+    state.line(prefix + parts[0], false);
+  }
+  for (let i = 2; i < parts.length; i += 2) {
+    // Peek at the last line's suffix (e.g. a closing brace) but leave it
+    // outside the replacement, so its characters and the caret stay intact.
+    parts[i] = state.line(parts[i], true, i === parts.length - 1 ? suffix : '');
+  }
+  return { text: parts.join(''), replacePrefix };
+}
+
+module.exports = { formatCpp };

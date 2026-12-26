@@ -74,10 +74,10 @@ async function run() {
     assert.equal(await provide(), undefined);
     const throughEnd = new vscode.Selection(0, 4, 0, 8);
     for (const [input, expected, line, column] of [
-      ['one\r\n', 'pre=one\n    ', 1, 4],
-      ['\n\n', 'pre=\n    \n    ', 2, 4],
-      ['if (x) {\n\t \n\n}\n', 'pre=if (x) {\n        \n        \n    }\n    ', 4, 4],
-      ['if (x) {\n', 'pre=if (x) {\n        ', 1, 8]
+      ['one\r\n', 'pre=one\n', 1, 0],
+      ['\n\n', 'pre=\n\n', 2, 0],
+      ['if (x) {\n\t \n\n}\n', 'pre=if (x) {\n    \n    \n}\n', 4, 0],
+      ['if (x) {\n', 'pre=if (x) {\n    ', 1, 4]
     ]) {
       editor.selection = throughEnd;
       setText(input);
@@ -94,15 +94,15 @@ async function run() {
     const [edit] = await provide();
     assert.equal(edit.kind.value, 'text.relativeIndent');
     assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit));
-    assert.equal(doc.getText().replace(/\r\n/g, '\n'), 'pre=foo($1) {\n        $0\\path\n    }!');
-    assert.ok(editor.selection.isEmpty && editor.selection.active.isEqual(new vscode.Position(2, 5)));
+    assert.equal(doc.getText().replace(/\r\n/g, '\n'), 'pre=foo($1) {\n    $0\\path\n}!');
+    assert.ok(editor.selection.isEmpty && editor.selection.active.isEqual(new vscode.Position(2, 1)));
     await vscode.commands.executeCommand('undo');
     assert.equal(doc.getText(), 'pre=old!');
 
     setText('a\n\t          b\nc');
     const [siblings] = await provide();
     assert.ok(await vscode.workspace.applyEdit(siblings.additionalEdit));
-    assert.equal(doc.getText().replace(/\r\n/g, '\n'), 'pre=a\n    b\n    c!');
+    assert.equal(doc.getText().replace(/\r\n/g, '\n'), 'pre=a\nb\nc!');
 
     for (const [originalLine, column, input, expected, end = column] of [
       ['', 0, 'go();', '        go();'],
@@ -114,8 +114,8 @@ async function run() {
       ['   \t right();', 1, 'x\n  y ', '        x\n        y '],
       ['    old  \tnew', 2, 'a\nb\n', '        a\n        b\n        ', 7],
       ['    old  \tnew', 4, 'a\nb', '        a\n        b', 7],
-      ['a{  \tright', 2, 'x\ny', 'a{x\n  y'],
-      ['x  \t  ', 3, '  a\nb', 'x    a\n     b'],
+      ['a{  \tright', 2, 'x\ny', 'a{x\n    y'],
+      ['x  \t  ', 3, '  a\nb', 'x    a\n        b'],
       ['   suffix', 3, 'x\n}\n', '        x\n    }\n    ']
     ]) {
       const before = 'void f() {\n    if (ready) {\n\n';
@@ -134,6 +134,23 @@ async function run() {
       const lines = expected.split('\n');
       assert.ok(view.selection.isEmpty && view.selection.active.isEqual(
         new vscode.Position(3 + lines.length - 1, lines.at(-1).length)));
+      await vscode.commands.executeCommand('undo');
+      assert.equal(target.getText().replace(/\r\n/g, '\n'), original);
+    }
+    for (const insertSpaces of [true, false]) {
+      const original = 'void f() {\n\told();\n}';
+      const target = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
+      const view = await vscode.window.showTextDocument(target);
+      view.options = { tabSize: 4, indentSize: 4, insertSpaces };
+      const selection = new vscode.Selection(1, 1, 1, 7);
+      view.selection = selection;
+      setText('  if (x) {\nfoo(a,\n b);\n}');
+      const [paste] = await provider.provideDocumentPasteEdits(target, [selection], data, {}, token);
+      assert.ok(await vscode.workspace.applyEdit(paste.additionalEdit));
+      const indent = insertSpaces ? '    ' : '\t';
+      const expected = ['void f() {', indent + 'if (x) {', indent.repeat(2) + 'foo(a,',
+        indent.repeat(3) + 'b);', indent + '}', '}'];
+      assert.equal(target.getText().replace(/\r\n/g, '\n'), expected.join('\n'));
       await vscode.commands.executeCommand('undo');
       assert.equal(target.getText().replace(/\r\n/g, '\n'), original);
     }

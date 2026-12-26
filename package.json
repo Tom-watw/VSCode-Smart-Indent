@@ -1,9 +1,9 @@
 {
   "name": "relative-paste",
   "displayName": "智能粘贴缩进",
-  "description": "在行首缩进区域粘贴时自动定位首行，后续行按粘贴内容缩进，保留插入点右侧的原文。",
+  "description": "参考小熊猫 C++ 的逐行粘贴逻辑，按代码结构计算缩进，支持空格和 Tab，保留 VS Code 原生整行粘贴。",
   "publisher": "local-tools",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "engines": { "vscode": "^1.100.0" },
   "categories": ["Other"],
   "main": "./src/extension.js",
@@ -26,12 +26,12 @@
           "type": "boolean",
           "default": true,
           "scope": "language-overridable",
-          "description": "在已有文字后粘贴时，后续行以光标所在列为基准。关闭时只计算光标前的行首缩进。"
+          "description": "仅用于通用缩进。在文字后粘贴时，后续行以光标所在列为基准。C/C++ 始终根据语法结构定位。"
         }
       }
     }
   },
   "scripts": {
-    "test": "node --test test/indent.test.js"
+    "test": "node --test test/indent.test.js test/cpp.test.js"
   }
 }

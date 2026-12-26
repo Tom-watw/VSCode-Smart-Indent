@@ -2,9 +2,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { reindent } = require('../src/indent');
+const { reindent } = require('../src/generic');
 
-const spaces = { tabSize: 4, insertSpaces: true, language: 'cpp' };
+const spaces = { tabSize: 4, insertSpaces: true, language: 'javascript' };
 
 test('an empty destination ignores stale indentation and uses the nearest code block', () => {
   const context = ['int main() {', '    if (ready) {', '', '   ', '        // note }'];
