@@ -5,6 +5,18 @@ const { reindent } = require('./generic');
 
 const cppLanguages = new Set(['c', 'cpp', 'cuda-cpp', 'objective-c', 'objective-cpp']);
 
+function* precedingLines(document, end, token) {
+  // C++ blocks, raw strings and preprocessor continuations may start anywhere.
+  let start = 0;
+  if (!cppLanguages.has(document.languageId)) {
+    while (end > 0 && document.lineAt(end - 1).isEmptyOrWhitespace) end--;
+    start = Math.max(0, end - 250);
+  }
+  for (let line = start; line < end && !token?.isCancellationRequested; line++) {
+    yield document.lineAt(line).text;
+  }
+}
+
 function planPaste({ text, prefix, suffix = '', options, preceding = [] }) {
   if (cppLanguages.has(options.language)) {
     return formatCpp(text, prefix, suffix, options, preceding);
@@ -16,4 +28,4 @@ function planPaste({ text, prefix, suffix = '', options, preceding = [] }) {
   };
 }
 
-module.exports = { planPaste, cppLanguages };
+module.exports = { planPaste, cppLanguages, precedingLines };

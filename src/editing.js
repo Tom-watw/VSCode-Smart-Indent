@@ -17,7 +17,7 @@ function documentChanged({ document, contentChanges }) {
   }
 }
 
-function stateBefore(document, line, options) {
+function* scanBefore(document, line, options) {
   const style = [options.tabSize, options.indentSize, options.insertSpaces].join('/');
   let cached = checkpoints.get(document);
   if (!cached || cached.version !== document.version || cached.style !== style || cached.line > line) {
@@ -27,8 +27,16 @@ function stateBefore(document, line, options) {
   while (cached.line < line) {
     cached.state.line(document.lineAt(cached.line).text, false);
     cached.line++;
+    if (cached.line % 64 === 0) yield;
   }
   return cached.state.fork();
+}
+
+function stateBefore(document, line, options) {
+  const scan = scanBefore(document, line, options);
+  let result;
+  do { result = scan.next(); } while (!result.done);
+  return result.value;
 }
 
 // Return a literal edit split at the intended caret. Leave the non-whitespace
@@ -65,4 +73,4 @@ function planWrap(state, prefix, selected, suffix, previous = '') {
   return formatBlock(state, '{' + inner + (terminate ? '};' : '}'), prefix, suffix);
 }
 
-module.exports = { documentChanged, stateBefore, planNewLine, planWrap };
+module.exports = { documentChanged, stateBefore, scanBefore, planNewLine, planWrap };

@@ -3,11 +3,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { matchDrop, trackInternalDrops } = require('../src/drag');
+const { DropPlan, indentEdits } = require('../src/dropPlan');
+const { planPaste } = require('../src/indent');
 
 const source = { start: 9, text: ' 😃\r\n\tf();' };
 const size = source.text.length;
 const end = source.start + size;
-const insert = rangeOffset => ({ rangeOffset, rangeLength: 0, text: source.text });
+const insert = rangeOffset => ({ rangeOffset, rangeLength: 0, text: source.text,
+  range: { start: { line: 0, character: rangeOffset } } });
 const remove = { rangeOffset: source.start, rangeLength: size, text: '' };
 
 test('move offsets use UTF-16 and CRLF, independent of event order', () => {
@@ -47,25 +50,28 @@ function fixture(enabled = true) {
     isEqual(r) { return this.start === r.start && this.end === r.end; }
   }
   const doc = {
+    languageId: 'cpp', lineAt: () => ({ text: '' }),
     version: 1, positionAt: n => n, offsetAt: n => n,
     value: 'a'.repeat(source.start) + source.text + 'xyz',
     getText(r) { return this.value.slice(r.start, r.end); }
   };
-  const editor = { document: doc, selection: new Range(source.start, end),
+  const editor = { document: doc, options: { tabSize: 4, insertSpaces: true }, selection: new Range(source.start, end),
     get selections() { return [this.selection]; } };
   const vscode = {
     Range, TextEditorSelectionChangeKind: { Keyboard: 1 },
     window: {
       activeTextEditor: editor,
+      onDidChangeTextEditorVisibleRanges: f => events.scrolled = f,
       onDidChangeActiveTextEditor: f => events.active = f,
       onDidChangeTextEditorSelection: f => events.selected = f
     },
     workspace: {
+      onDidChangeConfiguration: f => events.config = f,
       onDidChangeTextDocument: f => events.changed = f,
       getConfiguration: () => ({ get: key => key !== 'indentOnDrop' || enabled })
     }
   };
-  trackInternalDrops(vscode, async (_, range, text) => drops.push([range.start, text]));
+  trackInternalDrops(vscode, async (_, range) => drops.push([range.start, doc.getText(range)]));
   function change(copy, reason) {
     doc.value = source.text + (copy ? doc.value : doc.value.slice(0, source.start) + 'xyz');
     doc.version++;
@@ -109,4 +115,87 @@ test('ignore undo, redo, typing, changed focus, stale versions, wrong selection 
     f.select(action === 'other' ? 1 : 0, action === 'type' ? 1 : undefined);
     assert.deepEqual(f.drops, [], action);
   }
+});
+
+function documentFor(lines, languageId = 'cpp') {
+  return {
+    version: 1, languageId,
+    lineAt(n) {
+      assert.ok(n >= 0 && n < lines.length);
+      return { text: lines[n], isEmptyOrWhitespace: !/\S/.test(lines[n]) };
+    }
+  };
+}
+
+function prepared(lines, start, end, options, eol = '\n') {
+  const source = { start: { line: start, character: 0 },
+    end: { line: end, character: lines[end].length } };
+  const plan = new DropPlan(lines.slice(start, end + 1).join(eol), options);
+  const visible = [{ start: { line: 0 }, end: { line: lines.length - 1 } }];
+  const doc = documentFor(lines, options.language);
+  Array.from(plan.prepare(doc, source, visible));
+  return plan;
+}
+
+function applyChanges(original, edits) {
+  const lines = original.split('\n');
+  for (const { line, start, end, text } of edits.changes) {
+    const row = lines[line];
+    assert.match(row.slice(start, end), /^[\t ]*$/);
+    assert.match(text, /^[\t ]*$/);
+    lines[line] = row.slice(0, start) + text + row.slice(end);
+  }
+  return lines.join('\n');
+}
+
+for (const language of ['cpp', 'javascript']) {
+  for (const insertSpaces of [true, false]) {
+    test(language + ' - precomputed move and copy match a fresh parse, spaces=' + insertSpaces, () => {
+      const options = { tabSize: 4, insertSpaces, language, alignToCursor: true };
+      const eol = insertSpaces ? '\n' : '\r\n';
+      const lines = ['void f() {', '    ', '    call(', '    x);', '  if (x) {',
+        '\t\twork();', '    ', '\t  value();', '}', '}'];
+      const plan = prepared(lines, 4, 5, options, eol);
+      const neverRead = { lineAt() { assert.fail('warm hit read document'); } };
+      for (const n of [1, 2, 6, 7, 8]) {
+        const row = lines[n];
+        for (const column of new Set([0, row.search(/\S/) < 0 ? row.length : row.search(/\S/), row.length])) {
+          for (const copy of [true, false]) {
+            const before = lines.slice(0, n);
+            if (!copy && n > 5) before.splice(4, 2, '');
+            const prefix = row.slice(0, column);
+            const suffix = row.slice(column);
+            const reference = planPaste({ text: plan.text, prefix, suffix, options, preceding: before });
+            const edits = plan.resolve(neverRead, null, { line: n, character: column }, copy, options);
+            assert.equal(edits.length, reference.text.length);
+            const changed = applyChanges(prefix + plan.text.replace(/\r\n/g, '\n') + suffix, edits);
+            assert.equal(changed, (reference.replacePrefix ? '' : prefix) +
+              reference.text.replace(/\r\n/g, '\n') + suffix);
+          }
+        }
+      }
+    });
+  }
+}
+
+test('an uncommon column reuses syntax, while changed tab settings invalidate layouts', () => {
+  const options = { language: 'cpp', tabSize: 4, insertSpaces: true };
+  const plan = prepared(['void f() {', '  a();', '    b();'], 2, 2, options);
+  const dest = { line: 1, character: 1 };
+  const dropped = ['void f() {', '     b(); a();'];
+  const range = { start: dest, end: { line: 1, character: 9 } };
+  const doc = documentFor(dropped);
+  const hit = plan.resolve({ lineAt(n) { assert.equal(n, 1); return doc.lineAt(n); } },
+    range, dest, false, options);
+  assert.equal(applyChanges(dropped[1], hit), '    b(); a();');
+  const cold = plan.resolve(doc, range, dest, false, { ...options, insertSpaces: false });
+  assert.equal(applyChanges(dropped[1], cold), '\tb(); a();');
+});
+
+test('compact patches leave unmodified text, raw string bytes and trailing spaces untouched', () => {
+  const text = 'a  \r\n    b\r\n  \t raw';
+  const edits = indentEdits(text, 'x= ', { replacePrefix: false, text: 'a  \r\n      b\r\n  \t raw' });
+  assert.deepEqual(edits.changes, [{ line: 1, start: 4, end: 4, text: '  ' }]);
+  assert.equal(indentEdits('a', '', { text: 'b', replacePrefix: false }), undefined);
+  assert.equal(indentEdits('a', '', { text: 'a\n', replacePrefix: false }), undefined);
 });

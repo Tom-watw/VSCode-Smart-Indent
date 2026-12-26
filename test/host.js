@@ -146,8 +146,13 @@ async function testInternalDrop(copy, down, insertSpaces) {
   const source = new vscode.Selection(doc.positionAt(from + block.length), doc.positionAt(from));
   editor.selection = source;
   const resultingOffset = down && !copy ? to - block.length : to;
-  const wait = () => new Promise(resolve => setTimeout(resolve, 20));
-  await wait();
+  const wait = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms));
+  // Exercise both a quick release and a stationary selection with time to warm.
+  await wait(down ? 120 : 20);
+  const events = [];
+  const subscription = vscode.workspace.onDidChangeTextDocument(event => {
+    if (event.document === doc && event.contentChanges.length) events.push(event.contentChanges);
+  });
   assert.ok(await editor.edit(b => {
     if (!copy) b.delete(source);
     b.insert(doc.positionAt(to), block);
@@ -159,7 +164,13 @@ async function testInternalDrop(copy, down, insertSpaces) {
   const result = before.slice(0, -2) + formatted + after;
   const expected = down ? (copy ? block : '') + eol + result : result + eol + (copy ? block : '');
   for (let n = 0; n < 40 && doc.getText() !== expected; n++) await wait();
+  subscription.dispose();
   assert.equal(doc.getText(), expected);
+  assert.equal(events.length, 2, 'one native drop and one correction');
+  for (const edit of events[1]) {
+    assert.equal(edit.range.isSingleLine, true);
+    assert.match(edit.text, /^[ \t]*$/);
+  }
   await wait();
   assert.equal(doc.getText(editor.selection), formatted);
   await vscode.commands.executeCommand('undo');

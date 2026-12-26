@@ -1,7 +1,7 @@
 'use strict';
 
 const vscode = require('vscode');
-const { planPaste, cppLanguages } = require('./indent');
+const { planPaste, cppLanguages, precedingLines } = require('./indent');
 const { documentChanged, stateBefore, planNewLine, planWrap } = require('./editing');
 const { trackInternalDrops } = require('./drag');
 
@@ -34,20 +34,6 @@ function getOptions(document) {
   return editor?.options;
 }
 
-function* precedingLines(document, end, token) {
-  // C++ blocks, raw strings and preprocessor continuations may start anywhere.
-  let start = 0;
-  if (!cppLanguages.has(document.languageId)) {
-    while (end > 0 && document.lineAt(end - 1).isEmptyOrWhitespace) end--;
-    start = Math.max(0, end - 250);
-  }
-  for (let line = start; line < end && !token?.isCancellationRequested; line++) {
-    yield document.lineAt(line).text;
-  }
-}
-
-// A native drag has already inserted the text when this runs. Use the
-// inserted range just like a paste replacing a selection at that location.
 function planInsertion(document, range, text, config, token) {
   const line = document.lineAt(range.start.line);
   const prefix = line.text.slice(0, range.start.character);
@@ -84,21 +70,23 @@ function applyInsertion(document, edit, plan) {
   return [edit];
 }
 
-async function indentInternalDrop(editor, range, text) {
+async function indentInternalDrop(editor, range, plan) {
+  if (!plan?.changes.length) return;
   const { document } = editor;
-  const config = vscode.workspace.getConfiguration('smartIndent', document);
-  const plan = planInsertion(document, range, text, config);
-  if (!plan || document.getText(plan.target) === plan.text) return;
   const version = document.version;
-  const start = plan.target.start;
+  const start = new vscode.Position(range.start.line, plan.firstColumn);
   const offset = document.offsetAt(start);
-  const applied = await editor.edit(builder => builder.replace(plan.target, plan.text),
-    { undoStopBefore: false, undoStopAfter: true });
+  const applied = await editor.edit(builder => {
+    for (const change of plan.changes) {
+      const line = range.start.line + change.line;
+      builder.replace(new vscode.Range(line, change.start, line, change.end), change.text);
+    }
+  }, { undoStopBefore: false, undoStopAfter: true });
   if (!applied || editor !== vscode.window.activeTextEditor || document.version !== version + 1 ||
       editor.selections.length !== 1) return;
-  const end = document.positionAt(offset + plan.text.length);
-  // Keep the dropped text selected for a subsequent drag.
-  if (editor.selection.end.isEqual(end) && document.getText(new vscode.Range(start, end)) === plan.text) {
+  const end = document.positionAt(offset + plan.length);
+  // Avoid re-sending an unchanged selection to the renderer.
+  if (editor.selection.end.isEqual(end) && !editor.selection.start.isEqual(start)) {
     editor.selection = new vscode.Selection(start, end);
   }
 }
