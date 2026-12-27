@@ -27,6 +27,17 @@ test('typing the colon aligns a label to the innermost class and restores the ou
   assert.equal(access([...outer, '};'], '    private:'), undefined);
 });
 
+test('protected aligns like public and private only as a class or struct access label', () => {
+  const outer = ['struct Outer {'];
+  const inner = [...outer, '    class Inner {'];
+  assert.deepEqual(access(outer, '    protected:'), { length: 4, text: '' });
+  assert.deepEqual(access(inner, '\t\tprotected : // members'), { length: 2, text: '    ' });
+  assert.equal(access(inner, '    protected:'), undefined);
+  assert.equal(access(inner, '        protectedField:'), undefined);
+  assert.equal(access([...inner, '        void f() {'], '            protected:'), undefined);
+  assert.equal(access([...inner, '        /*'], '        protected:'), undefined);
+});
+
 test('split headers use the declaration column, including templates, attributes and base lists', () => {
   const lines = ['namespace ns {', '  template<class T>', '  struct alignas(16) Box final',
     '      : public Base<T>,', '        private Other', '      {'];

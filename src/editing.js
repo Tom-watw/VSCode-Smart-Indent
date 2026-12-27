@@ -43,7 +43,7 @@ function planAccessLabel(document, position, options) {
   const { line, character } = position;
   const text = document.lineAt(line).text;
   if (text[character] !== ':' || text[character + 1] === ':') return;
-  const match = /^([ \t]*)(?:public|private)[ \t]*$/.exec(text.slice(0, character));
+  const match = /^([ \t]*)(?:public|protected|private)[ \t]*$/.exec(text.slice(0, character));
   if (!match) return;
 
   const state = stateBefore(document, line, options);

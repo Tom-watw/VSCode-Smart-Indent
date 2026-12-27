@@ -1,36 +1,36 @@
 # Smart Indent · 智能缩进
 
-v1.8.0 新增 C++ 访问说明符自动对齐。在 `struct` 或 `class` 中输入 `public:` 或 `private:` 的冒号时，该行会自动对齐到最内层类型的声明位置。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
+v1.8.1 新增 `protected:` 自动对齐。在 `public`、`protected` 或 `private` 后输入冒号时，该行会自动与最内层 `struct` 或 `class` 声明对齐。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
 
 ## 安装
 
-[下载智能缩进 v1.8.0 安装包](./smart-indent-1.8.0.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
+[下载智能缩进 v1.8.1 安装包](./smart-indent-1.8.1.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
 
-在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.8.0.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 及后续版本可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
+在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.8.1.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 及后续版本可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
 
 ## C++ 访问说明符
 
-在 C++、CUDA C++ 或 Objective-C++ 中，将光标放在 `private` 后面并输入半角冒号。下例中的 `│` 表示光标。
+在 C++、CUDA C++ 或 Objective-C++ 中，将光标放在 `protected` 后面并输入半角冒号。下例中的 `│` 表示光标。
 
 ```cpp
 struct Outer {
     class Inner {
-        private│
+        protected│
     };
 };
 ```
 
-输入后，`private:` 与 `class Inner` 对齐。按 Enter 后，下一行按成员的层级缩进。
+输入后，`protected:` 与 `class Inner` 对齐。按 Enter 后，下一行按成员的层级缩进。
 
 ```cpp
 struct Outer {
     class Inner {
-    private:│
+    protected:│
     };
 };
 ```
 
-`public:` 遵循相同规则。该功能默认开启，支持单光标输入，按编辑器设置用空格或 Tab 对齐。它只调整行首空白，保留行尾注释，跳过成员函数体、注释和字符串。无需开启 `editor.formatOnType`。
+`public:` 和 `private:` 遵循相同规则。该功能默认开启，支持单光标输入，按编辑器设置用空格或 Tab 对齐。它只调整行首空白，保留行尾注释，跳过成员函数体、注释和字符串。无需开启 `editor.formatOnType`。
 
 ## 鼠标拖放
 
@@ -153,7 +153,7 @@ if (ready) {
 | `smartIndent.enabled` | `true` | 智能缩进总开关 |
 | `smartIndent.indentOnDrop` | `true` | 拖动选区和拖入纯文本时重新计算缩进 |
 | `smartIndent.indentOnEnter` | `true` | 按 Enter 时计算下一行缩进 |
-| `smartIndent.indentAccessLabels` | `true` | 输入冒号时，将 `public:` 和 `private:` 与最内层 `struct` 或 `class` 声明对齐 |
+| `smartIndent.indentAccessLabels` | `true` | 输入冒号时，将 `public:`、`protected:` 和 `private:` 与最内层 `struct` 或 `class` 声明对齐 |
 | `smartIndent.wrapSelection` | `true` | 选中多行并按 `{` 时包裹并调整缩进 |
 | `smartIndent.alignToCursor` | `true` | 仅用于通用规则。开启时按插入列对齐，关闭时按行首缩进对齐。C/C++ 使用语法上下文 |
 

@@ -111,24 +111,29 @@ async function testAccessLabels(insertSpaces) {
   const unit = insertSpaces ? '    ' : '\t';
   const eol = insertSpaces ? '\n' : '\r\n';
   const lines = ['struct{', unit + 'private', unit + 'class Inner', unit + '{',
-    unit.repeat(2) + 'public // members', unit + '};', unit + 'public', '};'];
+    unit.repeat(2) + 'public // members', unit.repeat(2) + 'protected', unit + '};', unit + 'public', '};'];
   const original = lines.join(eol);
   const doc = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
   const editor = await vscode.window.showTextDocument(doc);
   editor.options = { insertSpaces, tabSize: 4, indentSize: 4 };
   const command = vscode.commands.executeCommand;
-  for (const [line, label, indent] of [[1, 'private', ''], [4, 'public', unit], [6, 'public', '']]) {
+  for (const [line, label, indent] of [
+    [1, 'private', ''], [4, 'public', unit], [5, 'protected', unit], [7, 'public', '']
+  ]) {
     const column = lines[line].indexOf(label) + label.length;
     const tail = lines[line].slice(column);
     editor.selection = new vscode.Selection(line, column, line, column);
     await command('type', { text: ':' });
     const expected = indent + label + ':';
-    for (let i = 0; i < 50 && doc.lineAt(line).text !== expected + tail; i++) {
+    // VS Code can notify the host about the text before the updated caret.
+    const caret = new vscode.Selection(line, expected.length, line, expected.length);
+    for (let i = 0; i < 50; i++) {
+      if (doc.lineAt(line).text === expected + tail && editor.selection.isEqual(caret)) break;
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     assert.equal(doc.lineAt(line).text, expected + tail);
-    assert.ok(editor.selection.isEmpty && editor.selection.active.isEqual(
-      new vscode.Position(line, expected.length)), 'caret follows the colon');
+    assert.ok(editor.selection.isEqual(caret),
+      'Expected caret after ' + label + ': at ' + [line, expected.length] + ', got ' + JSON.stringify(editor.selection));
     if (!tail) {
       await command('smartIndent.newLine');
       assert.equal(doc.lineAt(line + 1).text, indent + unit);
