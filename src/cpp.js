@@ -58,6 +58,36 @@ class CppIndent {
     return alternatives;
   }
 
+  // The opening brace can be several lines below the class keyword, e.g.
+  // after a base list. Keep the declaration column until we reach its body.
+  // Like stack frames, pending headers are shared across forks and immutable.
+  trackClassHead(value, previous, width) {
+    const head = this.classHead;
+    if (head && this.stack.length > head.depth) return;
+    if (value === 'struct' || value === 'class') {
+      if (previous !== 'enum' && !head?.angles) {
+        this.classHead = { width, depth: this.stack.length, angles: 0 };
+      }
+      return;
+    }
+    if (!head) return;
+    if (value === '<' || (value === '>' && head.angles)) {
+      this.classHead = { ...head, angles: head.angles + (value === '<' ? 1 : -1) };
+    } else if (value === '{' || value === '}' || value === ';') {
+      this.classHead = undefined;
+      if (value === '{' && !head.angles) return head.width;
+    } else if (!head.angles) {
+      // Exclude template parameters, forward declarations and functions
+      // using an elaborated type such as "struct Result make()".
+      if (value === ':') this.classHead = { ...head, bases: true };
+      if (value === '>' || value === ')' || value === '=' || value === '*' || value === '&' ||
+          (value === ',' && !head.bases) ||
+          (value === '(' && !['alignas', '__attribute__', '__declspec', 'decltype'].includes(previous))) {
+        this.classHead = undefined;
+      }
+    }
+  }
+
   update(tokens, body, width) {
     let previous;
     let closedParen;
@@ -66,6 +96,7 @@ class CppIndent {
     for (const { value, at } of tokens) {
       if (value !== 'else') this.alternatives = [];
       const top = this.stack.at(-1);
+      const classWidth = this.trackClassHead(value, previous ?? this.previousToken, width);
       if (controls.has(value)) {
         if (value === 'if' && previous === 'else' && top?.kind === 'statement') {
           this.stack[this.stack.length - 1] = { ...top, keyword: 'if' };
@@ -81,7 +112,8 @@ class CppIndent {
         this.alternatives = this.finishStatements();
       } else if (value === '{') {
         const anchor = top?.kind === 'statement' ? top.width : closedParen?.width ?? width;
-        this.stack.push({ kind: '{', width: anchor, after: this.finishStatements() });
+        this.stack.push({ kind: '{', width: classWidth ?? anchor, isClass: classWidth !== undefined,
+          after: this.finishStatements() });
       } else if (value === '(' || value === '[') {
         column = columnAfter(body.slice(offset, at + 1), this.tabSize, column);
         offset = at + 1;
@@ -99,6 +131,7 @@ class CppIndent {
       if (value !== ')') closedParen = undefined;
       previous = value;
     }
+    if (tokens.length) this.previousToken = previous;
   }
 
   line(input, format, suffix = '', inserting = false) {

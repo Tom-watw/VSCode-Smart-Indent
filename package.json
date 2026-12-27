@@ -3,7 +3,7 @@
   "displayName": "%name%",
   "description": "%description%",
   "publisher": "local-tools",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -67,6 +67,12 @@
           "default": true,
           "scope": "language-overridable",
           "description": "%indentOnEnter%"
+        },
+        "smartIndent.indentAccessLabels": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "%indentAccessLabels%"
         },
         "smartIndent.wrapSelection": {
           "type": "boolean",

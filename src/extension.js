@@ -2,7 +2,7 @@
 
 const vscode = require('vscode');
 const { planPaste, cppLanguages, precedingLines } = require('./indent');
-const { documentChanged, stateBefore, planNewLine, planWrap } = require('./editing');
+const { documentChanged, stateBefore, planAccessLabel, planNewLine, planWrap } = require('./editing');
 const { trackInternalDrops } = require('./drag');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
@@ -140,6 +140,27 @@ function insert(editor, range, before, after = '') {
   });
 }
 
+// Observe the inserted character so this works across keyboard layouts and
+// does not intercept normal colons or depend on editor.formatOnType.
+function indentAccessLabel({ document, contentChanges, reason }) {
+  if (reason != null || contentChanges.length !== 1) return;
+  const [change] = contentChanges;
+  if (change.text !== ':' || change.rangeLength !== 0 ||
+      !['cpp', 'cuda-cpp', 'objective-cpp'].includes(document.languageId)) return;
+  const editor = vscode.window.activeTextEditor;
+  if (editor?.document !== document || editor.selections.length !== 1) return;
+  const config = vscode.workspace.getConfiguration('smartIndent', document);
+  if (!config.get('enabled', true) || !config.get('indentAccessLabels', true)) return;
+  const { start } = change.range;
+  const plan = planAccessLabel(document, start, editor.options);
+  if (!plan) return;
+  const range = new vscode.Range(start.line, 0, start.line, plan.length);
+  editor.edit(builder => builder.replace(range, plan.text),
+    { undoStopBefore: false, undoStopAfter: true }).then(undefined, error => {
+    console.warn('Smart Indent could not align the access label.', error);
+  });
+}
+
 function smartEdit(wrap) {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
@@ -195,6 +216,7 @@ async function activate(context) {
   }
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument(documentChanged),
+    vscode.workspace.onDidChangeTextDocument(indentAccessLabel),
     ...trackInternalDrops(vscode, indentInternalDrop),
     vscode.languages.registerDocumentDropEditProvider('*', provider, {
       providedDropEditKinds: [kind], dropMimeTypes: ['text/plain']

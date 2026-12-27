@@ -1,9 +1,10 @@
 {
   "name": "智能缩进",
-  "description": "参考小熊猫 C++，在拖动文本、粘贴、换行和用大括号包裹选区时自动调整缩进，支持空格和 Tab。",
+  "description": "参考小熊猫 C++，在拖动文本、粘贴、换行、输入 public: 和 private: 或用大括号包裹选区时自动调整缩进，支持空格和 Tab。",
   "newLine": "智能缩进：换行",
   "wrapBraces": "智能缩进：用大括号包裹选区",
-  "enabled": "启用智能缩进，包括拖放、粘贴、换行和大括号包裹。",
+  "enabled": "启用智能缩进，包括拖放、粘贴、换行、C++ 访问说明符对齐和大括号包裹。",
+  "indentAccessLabels": "在 C++ 中输入 public 或 private 后的冒号时，自动将该行与最内层 struct 或 class 声明对齐。",
   "indentOnDrop": "拖动选区移动或复制文本，以及从其他应用拖入纯文本时，按落点重新计算缩进。",
   "indentOnEnter": "在 C/C++ 中按 Enter 时根据语句和括号层级自动缩进。",
   "wrapSelection": "在 C/C++ 中选中多行后按 { 时，用大括号包裹选区并重新计算缩进。",

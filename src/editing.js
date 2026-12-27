@@ -1,7 +1,7 @@
 'use strict';
 
 const { CppIndent, formatBlock } = require('./cpp');
-const { leadingWhitespace, makeIndent } = require('./columns');
+const { columnAfter, leadingWhitespace, makeIndent } = require('./columns');
 
 // Keep one checkpoint per document, immediately before the last edit line.
 // Typing on that line leaves the parsed prefix valid, including after Enter.
@@ -39,6 +39,21 @@ function stateBefore(document, line, options) {
   return result.value;
 }
 
+function planAccessLabel(document, position, options) {
+  const { line, character } = position;
+  const text = document.lineAt(line).text;
+  if (text[character] !== ':' || text[character + 1] === ':') return;
+  const match = /^([ \t]*)(?:public|private)[ \t]*$/.exec(text.slice(0, character));
+  if (!match) return;
+
+  const state = stateBefore(document, line, options);
+  const block = state.stack.at(-1);
+  if (!block?.isClass || state.lexer.block || state.lexer.keepWhitespace) return;
+  const indent = match[1];
+  if (columnAfter(indent, state.tabSize) === block.width) return;
+  return { length: indent.length, text: makeIndent(block.width, state.tabSize, state.spaces) };
+}
+
 // Return a literal edit split at the intended caret. Leave the non-whitespace
 // part of the right side outside the edit, even for a paired closing brace.
 function planNewLine(state, left, right) {
@@ -73,4 +88,4 @@ function planWrap(state, prefix, selected, suffix, previous = '') {
   return formatBlock(state, '{' + inner + (terminate ? '};' : '}'), prefix, suffix);
 }
 
-module.exports = { documentChanged, stateBefore, scanBefore, planNewLine, planWrap };
+module.exports = { documentChanged, stateBefore, scanBefore, planAccessLabel, planNewLine, planWrap };

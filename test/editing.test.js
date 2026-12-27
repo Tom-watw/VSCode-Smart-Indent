@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { CppIndent } = require('../src/cpp');
-const { planNewLine, planWrap, documentChanged, stateBefore } = require('../src/editing');
+const { planAccessLabel, planNewLine, planWrap, documentChanged, stateBefore } = require('../src/editing');
 
 const spaces = { tabSize: 4, insertSpaces: true };
 function context(lines, options = spaces) {
@@ -11,6 +11,73 @@ function context(lines, options = spaces) {
   for (const line of lines) state.line(line, false);
   return state;
 }
+
+function access(lines, label, options = spaces) {
+  const document = { version: 1, lineAt: n => ({ text: n < lines.length ? lines[n] : label }) };
+  return planAccessLabel(document, { line: lines.length, character: label.indexOf(':') }, options);
+}
+
+test('typing the colon aligns a label to the innermost class and restores the outer scope', () => {
+  const outer = ['struct{'];
+  const inner = [...outer, '    class Inner {'];
+  assert.deepEqual(access(outer, '    private:'), { length: 4, text: '' });
+  assert.deepEqual(access(inner, '        public: // comments stay'), { length: 8, text: '    ' });
+  assert.deepEqual(access(inner, 'private  : int member;'), { length: 0, text: '    ' });
+  assert.deepEqual(access([...inner, '    };'], '  public:'), { length: 2, text: '' });
+  assert.equal(access([...outer, '};'], '    private:'), undefined);
+});
+
+test('split headers use the declaration column, including templates, attributes and base lists', () => {
+  const lines = ['namespace ns {', '  template<class T>', '  struct alignas(16) Box final',
+    '      : public Base<T>,', '        private Other', '      {'];
+  assert.deepEqual(access(lines, '      private:'), { length: 6, text: '  ' });
+  assert.equal(planNewLine(context(lines), '  private:', '').before, '\n      ');
+  assert.deepEqual(access(['   class [[nodiscard]] A', '/* { */', '{'], ' public:'),
+    { length: 1, text: '   ' });
+});
+
+test('access labels respect tab stops and skip existing equal visual indentation', () => {
+  const lines = [' \t  class Nested {'];
+  assert.deepEqual(access(lines, ' public:'), { length: 1, text: '      ' });
+  assert.deepEqual(access(lines, '   private:', { tabSize: 8, insertSpaces: false }),
+    { length: 3, text: '\t  ' });
+  assert.equal(access(lines, '\t  public:'), undefined);
+});
+
+test('a function body, enum, namespace, or ordinary nested block is not a class body', () => {
+  for (const header of ['void f() {', 'enum class Color {', 'enum struct E {', 'namespace n {',
+    'struct Result make() {', 'template<class T> void f() {', 'struct X; void f() {',
+    'void f(struct S arg) {', 'auto f = [] {', 'if (x) {', 'union U {']) {
+    assert.equal(access(['class Outer {', '    ' + header], '        public:'), undefined, header);
+  }
+  assert.equal(access(['enum', '/* note */', 'class Enum {'], '    private:'), undefined);
+  assert.equal(access([], '    public:'), undefined);
+});
+
+test('ignore comments, macro continuations, raw strings and unrelated colons', () => {
+  for (const first of ['/*', '/**', '// note \\', '#define NAME \\', 'auto s = R"tag(', 'char *s = "\\']) {
+    assert.equal(access(['class X {', first], '    private:'), undefined, first);
+  }
+  for (const line of ['    public::', '    privateField:', '    foo :', '    // public:',
+    '    publicThing private:', '    auto x = b ? public:', '    PUBLIC:']) {
+    assert.equal(access(['class X {'], line), undefined, line);
+  }
+});
+
+test('class header checkpoints are isolated across edits and forks', () => {
+  const state = context(['    class C']);
+  state.fork().line(';', false);
+  state.line('{', false);
+  assert.equal(state.line('private:', true), '    private:');
+  const lines = ['class C {', '    public:'];
+  const document = { version: 1, lineAt: i => ({ text: lines[i] }) };
+  const plan = () => planAccessLabel(document, { line: 1, character: 10 }, spaces);
+  assert.deepEqual(plan(), { length: 4, text: '' });
+  lines[0] = 'void f() {';
+  document.version++;
+  documentChanged({ document, contentChanges: [{ range: { start: { line: 0 } } }] });
+  assert.equal(plan(), undefined);
+});
 
 for (const insertSpaces of [true, false]) {
   const options = { tabSize: 4, indentSize: 2, insertSpaces };

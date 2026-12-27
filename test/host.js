@@ -107,6 +107,56 @@ async function testEditing(insertSpaces) {
   assert.equal(pair.getText(), 'void f() {  }');
 }
 
+async function testAccessLabels(insertSpaces) {
+  const unit = insertSpaces ? '    ' : '\t';
+  const eol = insertSpaces ? '\n' : '\r\n';
+  const lines = ['struct{', unit + 'private', unit + 'class Inner', unit + '{',
+    unit.repeat(2) + 'public // members', unit + '};', unit + 'public', '};'];
+  const original = lines.join(eol);
+  const doc = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(doc);
+  editor.options = { insertSpaces, tabSize: 4, indentSize: 4 };
+  const command = vscode.commands.executeCommand;
+  for (const [line, label, indent] of [[1, 'private', ''], [4, 'public', unit], [6, 'public', '']]) {
+    const column = lines[line].indexOf(label) + label.length;
+    const tail = lines[line].slice(column);
+    editor.selection = new vscode.Selection(line, column, line, column);
+    await command('type', { text: ':' });
+    const expected = indent + label + ':';
+    for (let i = 0; i < 50 && doc.lineAt(line).text !== expected + tail; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(doc.lineAt(line).text, expected + tail);
+    assert.ok(editor.selection.isEmpty && editor.selection.active.isEqual(
+      new vscode.Position(line, expected.length)), 'caret follows the colon');
+    if (!tail) {
+      await command('smartIndent.newLine');
+      assert.equal(doc.lineAt(line + 1).text, indent + unit);
+      await command('undo');
+    }
+    await command('undo');
+    assert.equal(doc.getText(), original, 'undo colon and indentation together');
+    await command('redo');
+    assert.equal(doc.lineAt(line).text, expected + tail);
+    await command('undo');
+  }
+}
+
+async function testAccessLabelGuards() {
+  const lines = ['class C {', '    void f() {', '        private', '    }',
+    '    /*', '      public', '    */', '    const char *s = R"tag(', '  private', ')tag";', '};'];
+  const doc = await vscode.workspace.openTextDocument({ content: lines.join('\n'), language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(doc);
+  for (const line of [2, 5, 8]) {
+    const column = lines[line].length;
+    editor.selection = new vscode.Selection(line, column, line, column);
+    await vscode.commands.executeCommand('type', { text: ':' });
+    lines[line] += ':';
+  }
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(doc.getText().replace(/\r\n/g, '\n'), lines.join('\n'));
+}
+
 async function testExternalDrop(token, insertSpaces) {
   const original = 'void f() {\n    \tright();\n}';
   const doc = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
@@ -188,6 +238,8 @@ async function run() {
   const extension = vscode.extensions.getExtension('local-tools.smart-indent');
   await extension.activate();
   assert.equal(extension.packageJSON.displayName, vscode.env.language === 'zh-cn' ? '智能缩进' : 'Smart Indent');
+  for (const insertSpaces of [true, false]) await testAccessLabels(insertSpaces);
+  await testAccessLabelGuards();
   for (const insertSpaces of [true, false]) await testEditing(insertSpaces);
   const tokenSource = new vscode.CancellationTokenSource();
   const token = tokenSource.token;
