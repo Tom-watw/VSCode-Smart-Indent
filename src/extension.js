@@ -4,9 +4,25 @@ const vscode = require('vscode');
 const { planPaste, reindentCopiedLine, cppLanguages, precedingLines } = require('./indent');
 const { documentChanged, stateBefore, planAccessLabel, planNewLine, planWrap } = require('./editing');
 const { trackInternalDrops } = require('./drag');
+const { trackLinePasteSwitch } = require('./linePaste');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
 const lineCopyMime = 'application/vnd.local-tools.smart-indent.line';
+let linePasteSwitch;
+
+// configurationDefaults covers a fresh profile. An explicit user list
+// (including []) overrides that default, so promote just our entry once
+// per activation, preserving the order of the remaining providers.
+async function preferSmartPaste() {
+  if (!vscode.workspace.getConfiguration('smartIndent').get('enabled', true)) return;
+  const editor = vscode.workspace.getConfiguration('editor');
+  const key = 'pasteAs.preferences';
+  const preferences = editor.inspect(key);
+  const current = preferences?.globalValue ?? preferences?.defaultValue;
+  if (!Array.isArray(current) || current[0] === kind.value) return;
+  const next = [kind.value, ...current.filter(value => value !== kind.value)];
+  await editor.update(key, next, vscode.ConfigurationTarget.Global);
+}
 
 async function isLineCopy(data) {
   // VS Code exposes this metadata on editor copies, including across windows.
@@ -102,6 +118,7 @@ const provider = {
   },
 
   prepareDocumentPaste(document, ranges, data, token) {
+    linePasteSwitch?.clear();
     if (token.isCancellationRequested || ranges.length !== 1) return;
     const [source] = ranges;
     if (!source.isSingleLine || source.start.character !== 0) return;
@@ -111,6 +128,7 @@ const provider = {
   },
 
   async provideDocumentPasteEdits(document, ranges, data, context, token) {
+    linePasteSwitch?.clear();
     if (ranges.length !== 1 || token.isCancellationRequested) return;
     if (context.only && !context.only.contains(kind)) return;
     const config = vscode.workspace.getConfiguration('smartIndent', document);
@@ -138,6 +156,7 @@ const provider = {
         // original text and column, just like VS Code's pasteOnNewLine.
         edit.additionalEdit = new vscode.WorkspaceEdit();
         edit.additionalEdit.insert(document.uri, new vscode.Position(line, 0), adjusted);
+        linePasteSwitch?.prepare(document, range.start, text, adjusted);
         return [edit];
       }
     }
@@ -175,6 +194,7 @@ function indentAccessLabel({ document, contentChanges, reason }) {
 }
 
 function smartEdit(wrap) {
+  linePasteSwitch?.clear();
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
   const { document, selection } = editor;
@@ -227,7 +247,9 @@ async function activate(context) {
     });
     return;
   }
+  linePasteSwitch = trackLinePasteSwitch(vscode);
   context.subscriptions.push(
+    linePasteSwitch,
     vscode.workspace.onDidChangeTextDocument(documentChanged),
     vscode.workspace.onDidChangeTextDocument(indentAccessLabel),
     ...trackInternalDrops(vscode, indentInternalDrop),
@@ -244,6 +266,9 @@ async function activate(context) {
       pasteMimeTypes: ['text/plain', lineCopyMime]
     }
   ));
+  await preferSmartPaste().catch(error => {
+    console.warn('Smart Indent could not set the default paste preference.', error);
+  });
 }
 
 module.exports = { activate, provider };

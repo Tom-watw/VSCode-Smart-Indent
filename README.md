@@ -1,12 +1,12 @@
 # Smart Indent · 智能缩进
 
-v1.8.2 修复了整行复制后粘贴时沿用原缩进的问题。复制的行会插入目标行上方，并按新位置的代码层级缩进。普通粘贴时，光标左侧为空或只有空白字符，首行也会自动对齐。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
+v1.8.3 修复了整行粘贴后切换到“插入纯文本”时拆开目标行的问题。安装后首次启用和每次启动 VS Code 时，默认优先使用“重新计算缩进并粘贴”。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
 
 ## 安装
 
-[下载智能缩进 v1.8.2 安装包](./smart-indent-1.8.2.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
+[下载智能缩进 v1.8.3 安装包](./smart-indent-1.8.3.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
 
-在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.8.2.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 及后续版本可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
+在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.8.3.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 及后续版本可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
 
 ## C++ 访问说明符
 
@@ -92,7 +92,9 @@ void run() {
 }
 ```
 
-手动选中文本复制（即使包含末尾换行）、粘贴时有选区或关闭整行复制设置时，使用普通粘贴规则。插件不改变 VS Code 的设置。若剪贴板工具清除了复制来源标记，插件会按普通文本处理。
+粘贴后在菜单中切换到“插入纯文本”，`work();` 会保留复制时的缩进，仍单独占一行，`next();` 和光标列保持原样。VS Code 切换模式时会先撤销智能粘贴，再按原光标位置插入纯文本。插件识别到这两步后修正位置，因此切换后可能需要撤销两次。直接使用智能粘贴仍可一次撤销。
+
+手动选中文本复制（即使包含末尾换行）、粘贴时有选区或关闭整行复制设置时，使用普通粘贴规则。若剪贴板工具清除了复制来源标记，插件会按普通文本处理。
 
 ## 示例
 
@@ -168,7 +170,9 @@ if (ready) {
 | `smartIndent.wrapSelection` | `true` | 选中多行并按 `{` 时包裹并调整缩进 |
 | `smartIndent.alignToCursor` | `true` | 仅用于通用规则。开启时按插入列对齐，关闭时按行首缩进对齐。C/C++ 使用语法上下文 |
 
-若粘贴没有触发，请确认 VS Code 的 `editor.pasteAs.enabled` 已开启。如果有其他扩展优先处理粘贴，可在“粘贴为…”中选择“重新计算缩进并粘贴”，或将 `"text.relativeIndent"` 放到 `editor.pasteAs.preferences` 数组首位。临时跳过插件时使用“粘贴为文本”。
+安装或启动时，插件会将 `text.relativeIndent`（重新计算缩进并粘贴）放在 `editor.pasteAs.preferences` 首位。新配置使用扩展提供的默认值。若用户设置中已写入该列表，启用插件时会更新列表并保留其他选项的相对顺序。插件不会修改项目的工作区设置，工作区显式指定的首选项仍然优先。
+
+若粘贴没有触发，请确认 VS Code 的 `editor.pasteAs.enabled` 已开启。粘贴后切换到“插入纯文本”只影响这次粘贴。
 
 ## 实现参考
 
@@ -180,4 +184,4 @@ C/C++ 引擎参考了 [Red Panda C++ v3.5](https://github.com/royqh1979/RedPanda
 
 ## 开发
 
-用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js` 测试缩进规则。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。
+用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js test/linePaste.test.js` 测试缩进规则和粘贴模式切换。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。

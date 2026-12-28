@@ -49,7 +49,7 @@ try {
         Add-ArchiveText $archive 'extension.vsixmanifest' $manifest
         Add-ArchiveText $archive '[Content_Types].xml' $types
         [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot 'LICENSE'), 'extension/LICENSE.txt')
-        foreach ($file in 'package.json', 'package.nls.json', 'package.nls.zh-cn.json', 'README.md', 'src/extension.js', 'src/editing.js', 'src/drag.js', 'src/dropPlan.js', 'src/indent.js', 'src/columns.js', 'src/cppLexer.js', 'src/cpp.js', 'src/generic.js') {
+        foreach ($file in 'package.json', 'package.nls.json', 'package.nls.zh-cn.json', 'README.md', 'src/extension.js', 'src/editing.js', 'src/drag.js', 'src/dropPlan.js', 'src/indent.js', 'src/linePaste.js', 'src/columns.js', 'src/cppLexer.js', 'src/cpp.js', 'src/generic.js') {
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot $file), "extension/$file")
         }
     } finally { $archive.Dispose() }

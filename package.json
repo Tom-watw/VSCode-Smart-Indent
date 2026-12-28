@@ -3,7 +3,7 @@
   "displayName": "%name%",
   "description": "%description%",
   "publisher": "local-tools",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -12,6 +12,7 @@
   ],
   "main": "./src/extension.js",
   "activationEvents": [
+    "onLanguage",
     "onStartupFinished"
   ],
   "capabilities": {
@@ -23,6 +24,9 @@
     }
   },
   "contributes": {
+    "configurationDefaults": {
+      "editor.pasteAs.preferences": ["text.relativeIndent"]
+    },
     "commands": [
       {
         "command": "smartIndent.newLine",
@@ -90,6 +94,6 @@
     }
   },
   "scripts": {
-    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js"
+    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js test/linePaste.test.js"
   }
 }

@@ -2,7 +2,10 @@
 
 const vscode = require('vscode');
 const assert = require('node:assert/strict');
-const { provider } = require(vscode.extensions.getExtension('local-tools.smart-indent').extensionPath + '/src/extension');
+// Match the extension loader's drive-letter casing on Windows. Requiring a
+// second instance would bypass the session registered during activation.
+const extension = vscode.extensions.getExtension('local-tools.smart-indent');
+const { provider } = require(vscode.Uri.joinPath(extension.extensionUri, 'src', 'extension.js').fsPath);
 
 async function testLineCopy(token) {
   const doc = await vscode.workspace.openTextDocument({ content: 'source();\n  target();\n' });
@@ -106,6 +109,52 @@ async function testIndentedLineCopy(token, insertSpaces) {
   await paste(4, [unit.repeat(2), target]);
   setText('     }' + fromEol);
   await paste(2, [unit + '}', target]);
+}
+
+async function testSwitchToPlainText(token, insertSpaces) {
+  const eol = insertSpaces ? '\n' : '\r\n';
+  const copiedEol = insertSpaces ? '\r\n' : '\n';
+  const unit = insertSpaces ? '    ' : '\t';
+  const target = '  \t target();  ';
+  const original = ['void f() {', unit + 'if (ok) {', target, unit + '}', '}'];
+  const document = await vscode.workspace.openTextDocument({ content: original.join(eol), language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(document);
+  editor.options = { insertSpaces, tabSize: 4, indentSize: 4 };
+  if (!vscode.workspace.getConfiguration('editor', document).get('emptySelectionClipboard')) return;
+  const command = vscode.commands.executeCommand;
+  const expected = body => [...original.slice(0, 2), body, ...original.slice(2)].join(eol);
+  for (const [column, copied] of [[0, '\tlog();'], [2, ' \t call();'], [7, ' \tlog("$1");  '],
+    [target.length, 'work();'], [6, '']]) {
+    const caret = new vscode.Selection(2, column, 2, column);
+    editor.selection = caret;
+    const data = new vscode.DataTransfer();
+    const text = copied + copiedEol;
+    data.set('text/plain', new vscode.DataTransferItem(text));
+    data.set('vscode-editor-data', new vscode.DataTransferItem(JSON.stringify({ isFromEmptySelection: true })));
+    const [edit] = await provider.provideDocumentPasteEdits(document, [caret], data,
+      { triggerKind: vscode.DocumentPasteTriggerKind.Automatic }, token);
+    assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit));
+    assert.equal(document.getText(), expected(unit.repeat(2) + copied.trimStart()));
+
+    // Replay the post-paste menu's undo and built-in Insert Plain Text
+    // snippet. VS Code can normalize the tabs on both sides of the newline.
+    await command('undo');
+    assert.equal(document.getText(), original.join(eol));
+    const plain = new vscode.WorkspaceEdit();
+    const snippet = new vscode.SnippetString().appendText(text).appendTabstop(0);
+    plain.set(document.uri, [vscode.SnippetTextEdit.insert(caret.start, snippet)]);
+    assert.ok(await vscode.workspace.applyEdit(plain));
+    const finalCaret = new vscode.Selection(3, column, 3, column);
+    for (let i = 0; i < 80; i++) {
+      if (document.getText() === expected(copied) && editor.selection.isEqual(finalCaret)) break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(document.getText(), expected(copied), 'plain whole line at column ' + column);
+    assert.ok(editor.selection.isEqual(finalCaret), 'plain paste keeps the original column ' + column);
+    await command('undo');
+    if (document.lineCount === original.length + 1) await command('undo');
+    assert.equal(document.getText(), original.join(eol));
+  }
 }
 
 async function testEditing(insertSpaces) {
@@ -295,8 +344,8 @@ async function testInternalDrop(copy, down, insertSpaces) {
 
 // Run inside an isolated VS Code extension host without touching the system clipboard.
 async function run() {
-  const extension = vscode.extensions.getExtension('local-tools.smart-indent');
   await extension.activate();
+  assert.equal(vscode.workspace.getConfiguration('editor').get('pasteAs.preferences')[0], 'text.relativeIndent');
   assert.equal(extension.packageJSON.displayName, vscode.env.language === 'zh-cn' ? '智能缩进' : 'Smart Indent');
   for (const insertSpaces of [true, false]) await testAccessLabels(insertSpaces);
   await testAccessLabelGuards();
@@ -311,6 +360,7 @@ async function run() {
   }
   await testLineCopy(token);
   for (const spaces of [true, false]) await testIndentedLineCopy(token, spaces);
+  for (const spaces of [true, false]) await testSwitchToPlainText(token, spaces);
   const doc = await vscode.workspace.openTextDocument({ content: 'pre=old!', language: 'cpp' });
   const editor = await vscode.window.showTextDocument(doc);
   editor.options = { tabSize: 4, indentSize: 4, insertSpaces: true };
