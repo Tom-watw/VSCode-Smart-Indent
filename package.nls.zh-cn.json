@@ -4,6 +4,7 @@
   "newLine": "智能缩进：换行",
   "wrapBraces": "智能缩进：用大括号包裹选区",
   "enabled": "启用智能缩进，包括拖放、粘贴、换行、C++ 访问说明符对齐和大括号包裹。",
+  "showPasteSelector": "是否弹出选择模式按钮。开启后，有多种粘贴方式时显示剪刀图标，可切换到“插入纯文本”等模式。关闭后仍会智能缩进。此开关同步 VS Code 的用户级粘贴按钮设置。",
   "indentAccessLabels": "在 C++ 中输入 public、protected 或 private 后的冒号时，自动将该行与最内层 struct 或 class 声明对齐。",
   "indentOnDrop": "拖动选区移动或复制文本，以及从其他应用拖入纯文本时，按落点重新计算缩进。",
   "indentOnEnter": "在 C/C++ 中按 Enter 时根据语句和括号层级自动缩进。",

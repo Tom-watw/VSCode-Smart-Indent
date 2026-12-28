@@ -3,7 +3,7 @@
   "displayName": "%name%",
   "description": "%description%",
   "publisher": "local-tools",
-  "version": "1.8.4",
+  "version": "1.8.5",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -25,7 +25,8 @@
   },
   "contributes": {
     "configurationDefaults": {
-      "editor.pasteAs.preferences": ["text.relativeIndent"]
+      "editor.pasteAs.preferences": ["text.relativeIndent"],
+      "editor.pasteAs.showPasteSelector": "never"
     },
     "commands": [
       {
@@ -59,6 +60,12 @@
           "default": true,
           "scope": "language-overridable",
           "description": "%enabled%"
+        },
+        "smartIndent.showPasteSelector": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%showPasteSelector%"
         },
         "smartIndent.indentOnDrop": {
           "type": "boolean",

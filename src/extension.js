@@ -24,6 +24,33 @@ async function preferSmartPaste() {
   await editor.update(key, next, vscode.ConfigurationTarget.Global);
 }
 
+// The selector belongs to VS Code. The manifest hides it by default without
+// writing settings.json. Preserve an existing native preference until the
+// user chooses our switch, and never edit workspace or language overrides.
+function trackPasteSelector(context) {
+  let pending = Promise.resolve();
+  function sync(changed) {
+    // Read the latest choice after any previous settings write completes.
+    pending = pending.then(async () => {
+      const config = vscode.workspace.getConfiguration('smartIndent');
+      const show = config.inspect('showPasteSelector')?.globalValue;
+      if (!changed && (show === undefined || !config.get('enabled', true))) return;
+      const editor = vscode.workspace.getConfiguration('editor');
+      const key = 'pasteAs.showPasteSelector';
+      const current = editor.inspect(key);
+      const value = show ? 'afterPaste' : 'never';
+      if (!current || (current.globalValue ?? current.defaultValue) === value) return;
+      await editor.update(key, current.defaultValue === value ? undefined : value,
+        vscode.ConfigurationTarget.Global);
+    }).catch(error => console.warn('Smart Indent could not update the paste selector.', error));
+    return pending;
+  }
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+    if (event.affectsConfiguration('smartIndent.showPasteSelector')) sync(true);
+  }));
+  return sync(false);
+}
+
 async function isLineCopy(data) {
   // VS Code exposes this metadata on editor copies, including across windows.
   const editorData = data.get('vscode-editor-data');
@@ -137,9 +164,9 @@ const provider = {
     if (!text || token.isCancellationRequested) return;
 
     const [range] = ranges;
+    const editor = vscode.workspace.getConfiguration('editor', document);
     const wholeLine = range.isEmpty && context.triggerKind !== vscode.DocumentPasteTriggerKind.PasteAs &&
-      vscode.workspace.getConfiguration('editor', document).get('emptySelectionClipboard', true) &&
-      await isLineCopy(data);
+      editor.get('emptySelectionClipboard', true) && await isLineCopy(data);
     if (token.isCancellationRequested) return;
 
     const title = vscode.env.language === 'zh-cn' ? '重新计算缩进并粘贴' : 'Paste with Smart Indent';
@@ -156,7 +183,9 @@ const provider = {
         // original text and column, just like VS Code's pasteOnNewLine.
         edit.additionalEdit = new vscode.WorkspaceEdit();
         edit.additionalEdit.insert(document.uri, new vscode.Position(line, 0), adjusted);
-        linePasteSwitch?.prepare(document, range.start, text, adjusted);
+        if (editor.get('pasteAs.showPasteSelector') === 'afterPaste') {
+          linePasteSwitch?.prepare(document, range.start, text, adjusted);
+        }
         return [edit];
       }
     }
@@ -269,6 +298,7 @@ async function activate(context) {
   await preferSmartPaste().catch(error => {
     console.warn('Smart Indent could not set the default paste preference.', error);
   });
+  await trackPasteSelector(context);
 }
 
 module.exports = { activate, provider };

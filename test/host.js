@@ -390,6 +390,39 @@ async function testInternalDrop(copy, down, insertSpaces) {
   assert.equal(doc.getText(), expected);
 }
 
+async function testPasteSelector(token) {
+  const editor = () => vscode.workspace.getConfiguration('editor');
+  const smart = () => vscode.workspace.getConfiguration('smartIndent');
+  const selector = 'pasteAs.showPasteSelector';
+  const preferences = editor().get('pasteAs.preferences');
+  const dropSelector = editor().get('dropIntoEditor.showDropSelector');
+  assert.equal(smart().get('showPasteSelector'), false);
+  assert.equal(editor().get(selector), 'never');
+  assert.equal(editor().inspect(selector).globalValue, undefined);
+
+  const toggle = async value => {
+    await smart().update('showPasteSelector', value, vscode.ConfigurationTarget.Global);
+    const expected = value ? 'afterPaste' : 'never';
+    for (let i = 0; i < 150 && editor().get(selector) !== expected; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(editor().get(selector), expected);
+    assert.equal(editor().get('pasteAs.enabled'), true);
+    assert.deepEqual(editor().get('pasteAs.preferences'), preferences);
+    assert.equal(editor().get('dropIntoEditor.showDropSelector'), dropSelector);
+  };
+  try {
+    await toggle(true);
+    for (const spaces of [true, false]) await testSwitchToPlainText(token, spaces);
+    await toggle(false);
+    await testIndentedLineCopy(token, true);
+    await toggle(true);
+  } finally {
+    await toggle(undefined);
+  }
+  assert.equal(editor().inspect(selector).globalValue, undefined);
+}
+
 // Run inside an isolated VS Code extension host without touching the system clipboard.
 async function run() {
   await extension.activate();
@@ -409,7 +442,7 @@ async function run() {
   }
   await testLineCopy(token);
   for (const spaces of [true, false]) await testIndentedLineCopy(token, spaces);
-  for (const spaces of [true, false]) await testSwitchToPlainText(token, spaces);
+  await testPasteSelector(token);
   const doc = await vscode.workspace.openTextDocument({ content: 'pre=old!', language: 'cpp' });
   const editor = await vscode.window.showTextDocument(doc);
   editor.options = { tabSize: 4, indentSize: 4, insertSpaces: true };

@@ -4,6 +4,7 @@
   "newLine": "Smart Indent: Insert New Line",
   "wrapBraces": "Smart Indent: Wrap Selection in Braces",
   "enabled": "Enable smart indentation for paste, drag and drop, Enter, C++ access labels and brace wrapping.",
+  "showPasteSelector": "Show the paste mode button after pasting when multiple options are available. Hiding it keeps smart indentation enabled. This switch updates VS Code’s user-level paste selector setting.",
   "indentAccessLabels": "When typing a colon after public, protected or private in C++, align the label with the innermost struct or class declaration.",
   "indentOnDrop": "Recalculate indentation when moving or copying selected text by dragging, or dropping plain text from another app.",
   "indentOnEnter": "Indent new lines according to C/C++ statements and braces.",
