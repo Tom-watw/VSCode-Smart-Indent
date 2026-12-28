@@ -3,8 +3,50 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { reindent } = require('../src/generic');
+const { reindentCopiedLine, planPaste } = require('../src/indent');
 
 const spaces = { tabSize: 4, insertSpaces: true, language: 'javascript' };
+
+for (const insertSpaces of [true, false]) {
+  const unit = insertSpaces ? '    ' : '\t';
+  const options = { ...spaces, insertSpaces, language: 'cpp' };
+  const context = ['void f() {', unit + 'if (ready) {'];
+  const style = insertSpaces ? 'spaces' : 'tabs';
+
+  test(style + ' - whole-line paste indents only the new line, including an empty one', () => {
+    for (const eol of ['\r\n', '\n']) {
+      const paste = (body, preceding = context) => reindentCopiedLine(body + eol, options, preceding);
+      assert.equal(paste('\t  work();  '), unit.repeat(2) + 'work();  ' + eol);
+      assert.equal(paste('}'), unit + '}' + eol);
+      assert.equal(paste('    '), unit.repeat(2) + eol);
+      assert.equal(paste(''), unit.repeat(2) + eol);
+      assert.equal(paste(' \tfoo();', []), 'foo();' + eol);
+      assert.equal(paste('foo();', ['void f() {', unit + 'if (ready)']), unit.repeat(2) + 'foo();' + eol);
+      assert.equal(paste('\tprotected:', ['class C {']), 'protected:' + eol);
+      assert.equal(paste(' \t payload  ', ['auto s = R"tag(']), ' \t payload  ' + eol);
+    }
+  });
+
+  test(style + ' - ordinary paste replaces whitespace to the left of the caret on the first line', () => {
+    for (const prefix of ['', ' ', '\t  ', ' \t  \t']) {
+      const plan = planPaste({ text: '\t work();\n  next();', prefix, suffix: '  suffix',
+        options, preceding: context });
+      assert.deepEqual(plan, { replacePrefix: true,
+        text: unit.repeat(2) + 'work();\n' + unit.repeat(2) + 'next();' });
+    }
+    assert.deepEqual(planPaste({ text: '\t work();', prefix: '    value = ', options, preceding: context }),
+      { replacePrefix: false, text: 'work();' });
+  });
+}
+
+test('only one complete line qualifies for whole-line paste, also in generic languages', () => {
+  for (const text of ['', 'code();', 'a\nb', 'a\nb\n', '\r\n\r\n']) {
+    assert.equal(reindentCopiedLine(text, spaces, []), undefined);
+  }
+  assert.equal(reindentCopiedLine('   \tfoo();\n', spaces, ['if (ready) {']), '    foo();\n');
+  assert.equal(reindentCopiedLine('    print(x)\r\n', { ...spaces, language: 'python', indentSize: 2 },
+    ['if x:']), '  print(x)\r\n');
+});
 
 test('an empty destination ignores stale indentation and uses the nearest code block', () => {
   const context = ['int main() {', '    if (ready) {', '', '   ', '        // note }'];

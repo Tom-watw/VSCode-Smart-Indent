@@ -2,7 +2,7 @@
 
 const vscode = require('vscode');
 const assert = require('node:assert/strict');
-const { provider } = require('../src/extension');
+const { provider } = require(vscode.extensions.getExtension('local-tools.smart-indent').extensionPath + '/src/extension');
 
 async function testLineCopy(token) {
   const doc = await vscode.workspace.openTextDocument({ content: 'source();\n  target();\n' });
@@ -51,6 +51,61 @@ async function testLineCopy(token) {
   setText('\n');
   provider.prepareDocumentPaste(doc, [doc.lineAt(2).range], data, token);
   assert.equal(await provide(5), undefined, 'empty source line');
+}
+
+async function testIndentedLineCopy(token, insertSpaces) {
+  const unit = insertSpaces ? '    ' : '\t';
+  const eol = insertSpaces ? '\n' : '\r\n';
+  const fromEol = insertSpaces ? '\r\n' : '\n';
+  const target = ' \t  target();  ';
+  const lines = ['void f() {', unit + 'if (ok) {', target, unit + '}', '}'];
+  const original = lines.join(eol);
+  const document = await vscode.workspace.openTextDocument({ content: original, language: 'cpp' });
+  const editor = await vscode.window.showTextDocument(document);
+  editor.options = { insertSpaces, tabSize: 4, indentSize: 4 };
+  const enabled = vscode.workspace.getConfiguration('editor', document).get('emptySelectionClipboard');
+  const { Automatic, PasteAs } = vscode.DocumentPasteTriggerKind;
+  const copied = ' \tlog("$1");  ';
+  const formatted = unit.repeat(2) + 'log("$1");  ';
+  let data = new vscode.DataTransfer();
+  const setText = value => data.set('text/plain', new vscode.DataTransferItem(value));
+  const mark = fromEmpty => data.set('vscode-editor-data',
+    new vscode.DataTransferItem(JSON.stringify({ version: 1, isFromEmptySelection: fromEmpty })));
+  const paste = async (column, expected, triggerKind = Automatic, end = column) => {
+    const range = new vscode.Selection(2, column, 2, end);
+    editor.selection = range;
+    const [edit] = await provider.provideDocumentPasteEdits(document, [range], data, { triggerKind }, token);
+    assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit));
+    assert.equal(document.getText(), [lines[0], lines[1], ...expected, ...lines.slice(3)].join(eol));
+    const caretColumn = expected[1] === target ? column : unit.length * 2;
+    const caret = new vscode.Selection(3, caretColumn, 3, caretColumn);
+    for (let i = 0; i < 50 && !editor.selection.isEqual(caret); i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.ok(editor.selection.isEqual(caret), 'expected paste caret at column ' + caretColumn);
+    await vscode.commands.executeCommand('undo');
+    assert.equal(document.getText(), original, 'undo restores the complete target line');
+  };
+  mark(true);
+  setText(copied + fromEol);
+  const ordinary = [formatted, unit.repeat(2) + target.slice(2)];
+  if (!enabled) {
+    await paste(2, ordinary);
+    return;
+  }
+  for (const column of [0, 1, 2, 4, 6, target.length]) await paste(column, [formatted, target]);
+  await paste(2, ordinary, PasteAs);
+  await paste(2, [formatted, unit.repeat(2) + target.slice(5)], Automatic, 5);
+  mark(false);
+  await paste(2, ordinary);
+  data = new vscode.DataTransfer();
+  setText(copied + fromEol);
+  provider.prepareDocumentPaste(document, [document.lineAt(0).range], data, token);
+  await paste(6, [formatted, target]);
+  setText(fromEol);
+  await paste(4, [unit.repeat(2), target]);
+  setText('     }' + fromEol);
+  await paste(2, [unit + '}', target]);
 }
 
 async function testEditing(insertSpaces) {
@@ -255,6 +310,7 @@ async function run() {
     }
   }
   await testLineCopy(token);
+  for (const spaces of [true, false]) await testIndentedLineCopy(token, spaces);
   const doc = await vscode.workspace.openTextDocument({ content: 'pre=old!', language: 'cpp' });
   const editor = await vscode.window.showTextDocument(doc);
   editor.options = { tabSize: 4, indentSize: 4, insertSpaces: true };

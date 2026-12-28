@@ -28,4 +28,13 @@ function planPaste({ text, prefix, suffix = '', options, preceding = [] }) {
   };
 }
 
-module.exports = { planPaste, cppLanguages, precedingLines };
+function reindentCopiedLine(text, options, preceding) {
+  // The final newline separates the copy from the untouched destination.
+  // Formatting it as another line would add indentation to that destination.
+  const line = /^([^\r\n]*)(\r\n|\n|\r)$/.exec(text);
+  if (!line) return;
+  const [, body, eol] = line;
+  return planPaste({ text: body, prefix: '', options, preceding }).text + eol;
+}
+
+module.exports = { planPaste, reindentCopiedLine, cppLanguages, precedingLines };

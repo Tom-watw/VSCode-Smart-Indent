@@ -1,14 +1,14 @@
 'use strict';
 
 const vscode = require('vscode');
-const { planPaste, cppLanguages, precedingLines } = require('./indent');
+const { planPaste, reindentCopiedLine, cppLanguages, precedingLines } = require('./indent');
 const { documentChanged, stateBefore, planAccessLabel, planNewLine, planWrap } = require('./editing');
 const { trackInternalDrops } = require('./drag');
 
 const kind = vscode.DocumentDropOrPasteEditKind.Text.append('relativeIndent');
 const lineCopyMime = 'application/vnd.local-tools.smart-indent.line';
 
-async function isLineCopy(data, text) {
+async function isLineCopy(data) {
   // VS Code exposes this metadata on editor copies, including across windows.
   const editorData = data.get('vscode-editor-data');
   if (editorData) {
@@ -24,33 +24,30 @@ async function isLineCopy(data, text) {
 
   // The copy range excludes the newline VS Code adds for an empty selection.
   // A manual selection including the newline would span two source lines.
-  return data.get(lineCopyMime) !== undefined && /^[^\r\n]*(?:\r\n|\r|\n)$/.test(text);
+  return data.get(lineCopyMime) !== undefined;
 }
 
-function getOptions(document) {
+function getOptions(document, config) {
   const active = vscode.window.activeTextEditor;
   const editor = active?.document === document ? active :
     vscode.window.visibleTextEditors.find(item => item.document === document);
-  return editor?.options;
+  if (!editor) return;
+  const { tabSize, indentSize, insertSpaces } = editor.options;
+  return { language: document.languageId, tabSize, indentSize, insertSpaces,
+    alignToCursor: config.get('alignToCursor', true) };
 }
 
 function planInsertion(document, range, text, config, token) {
   const line = document.lineAt(range.start.line);
   const prefix = line.text.slice(0, range.start.character);
   if (/\S/.test(prefix) && !/[\r\n]/.test(text) && !/^[ \t]/.test(text)) return;
-  const options = getOptions(document);
+  const options = getOptions(document, config);
   if (!options) return;
   const plan = planPaste({
     text, prefix,
     suffix: document.lineAt(range.end.line).text.slice(range.end.character),
     preceding: precedingLines(document, range.start.line, token),
-    options: {
-      language: document.languageId,
-      tabSize: options.tabSize,
-      indentSize: options.indentSize,
-      insertSpaces: options.insertSpaces,
-      alignToCursor: config.get('alignToCursor', true)
-    }
+    options
   });
   if (token?.isCancellationRequested || !plan.text) return;
   return {
@@ -121,15 +118,31 @@ const provider = {
     const text = await data.get('text/plain')?.asString();
     if (!text || token.isCancellationRequested) return;
 
-    // Returning no edit lets VS Code apply its native pasteOnNewLine behavior.
-    if (context.triggerKind !== vscode.DocumentPasteTriggerKind.PasteAs &&
-        vscode.workspace.getConfiguration('editor', document).get('emptySelectionClipboard', true) &&
-        await isLineCopy(data, text)) return;
+    const [range] = ranges;
+    const wholeLine = range.isEmpty && context.triggerKind !== vscode.DocumentPasteTriggerKind.PasteAs &&
+      vscode.workspace.getConfiguration('editor', document).get('emptySelectionClipboard', true) &&
+      await isLineCopy(data);
     if (token.isCancellationRequested) return;
 
-    const plan = planInsertion(document, ranges[0], text, config, token);
     const title = vscode.env.language === 'zh-cn' ? '重新计算缩进并粘贴' : 'Paste with Smart Indent';
-    return applyInsertion(document, new vscode.DocumentPasteEdit('', title, kind), plan);
+    const edit = new vscode.DocumentPasteEdit('', title, kind);
+    if (wholeLine) {
+      const options = getOptions(document, config);
+      if (!options) return;
+      const line = range.start.line;
+      const adjusted = reindentCopiedLine(text, options, precedingLines(document, line, token));
+      // If the indentation already matches, keep VS Code's native paste.
+      if (token.isCancellationRequested || adjusted === text) return;
+      if (adjusted !== undefined) {
+        // A plain insertion above the current line keeps the caret on its
+        // original text and column, just like VS Code's pasteOnNewLine.
+        edit.additionalEdit = new vscode.WorkspaceEdit();
+        edit.additionalEdit.insert(document.uri, new vscode.Position(line, 0), adjusted);
+        return [edit];
+      }
+    }
+
+    return applyInsertion(document, edit, planInsertion(document, range, text, config, token));
   }
 };
 
