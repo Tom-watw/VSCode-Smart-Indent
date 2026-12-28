@@ -21,16 +21,18 @@ class CppLexer {
 
   read(body, partial = false) {
     const tokens = [];
+    this.lineCommentAt = -1;
     const directive = this.directive || (!this.block && !this.rawEnd && !this.quote && body.startsWith('#'));
     const continued = /\\[ \t]*$/.test(body);
     this.continued = continued;
     this.directive = directive && continued;
     if (this.lineComment) {
+      this.lineCommentAt = 0;
       this.lineComment = continued;
       return tokens;
     }
 
-    const word = /[a-zA-Z_]\w*|[0-9][\w']*/y;
+    const word = /[_\p{XID_Start}][_\p{XID_Continue}]*|[0-9][\w']*/uy;
     const raw = /(?:u8|[uUL])?R"([^()\s\\]{0,16})\(/y;
     let i = 0;
     while (i < body.length) {
@@ -49,6 +51,7 @@ class CppLexer {
         if (ch === '\\') i++;
         else if (ch === this.quote) this.quote = '';
       } else if (body.startsWith('//', i)) {
+        this.lineCommentAt = i;
         this.lineComment = continued;
         break;
       } else if (body.startsWith('/*', i)) {
@@ -69,7 +72,7 @@ class CppLexer {
           i = raw.lastIndex;
           continue;
         }
-        const value = word.exec(body)?.[0] ?? body[i];
+        const value = word.exec(body)?.[0] ?? (body.startsWith('::', i) ? '::' : body[i]);
         tokens.push({ value, at: i });
         i += value.length;
       }

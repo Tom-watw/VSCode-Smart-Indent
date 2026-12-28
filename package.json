@@ -3,7 +3,7 @@
   "displayName": "%name%",
   "description": "%description%",
   "publisher": "local-tools",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -94,6 +94,6 @@
     }
   },
   "scripts": {
-    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js test/linePaste.test.js"
+    "test": "node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js test/linePaste.test.js test/matrix.test.js"
   }
 }

@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { CppIndent } = require('../src/cpp');
-const { planAccessLabel, planNewLine, planWrap, documentChanged, stateBefore } = require('../src/editing');
+const { planAccessLabel, planNewLine, planWrap, documentChanged, scanBefore, stateBefore } = require('../src/editing');
 
 const spaces = { tabSize: 4, insertSpaces: true };
 function context(lines, options = spaces) {
@@ -132,6 +132,33 @@ for (const insertSpaces of [true, false]) {
     assert.equal(enter(start, unit + '// {', '}').after, '');
   });
 
+  test(style + ' - Enter distinguishes a control block from a braced return value', () => {
+    const lines = [...start, unit + 'if (ok)'];
+    const left = unit.repeat(2) + 'return Point{';
+    assert.deepEqual(enter(lines, left, '};'), {
+      replacePrefix: false, before: '\n' + unit.repeat(3), after: '\n' + unit.repeat(2), skip: 0
+    });
+    assert.equal(enter(lines, unit.repeat(2) + 'return {};').before, '\n' + unit);
+    const body = [...lines, unit.repeat(2) + 'do'];
+    assert.equal(enter(body, unit.repeat(3) + 'run();').before, '\n' + unit.repeat(2));
+    assert.equal(enter([...body, unit.repeat(3) + 'run();'], unit.repeat(2) + 'while (x);').before,
+      '\n' + unit);
+  });
+
+  test(style + ' - wrapping keeps closing braces out of trailing line comments', () => {
+    const header = unit + 'if (ok) ';
+    assert.equal(wrap(start, 'a();\nb(); // note', header).text,
+      '{a();\n' + unit.repeat(2) + 'b(); // note\n' + unit + '}');
+    assert.equal(wrap(start, 'a();\nlog("https://example.org");', header).text,
+      '{a();\n' + unit.repeat(2) + 'log("https://example.org");}');
+    assert.equal(wrap(start, 'a();\nb(); // short', header, ' note').text,
+      '{a();\n' + unit.repeat(2) + 'b();} // short');
+    assert.equal(wrap(start, 'a();\nb(); // continued\\').text,
+      unit + '{\n' + unit.repeat(2) + 'a();\n' + unit.repeat(2) + 'b(); // continued\\\n\n' + unit + '}');
+    assert.equal(wrap(start, 'a();\r\nb(); // note\\\r\n tail', header, ' more').text,
+      '{a();\r\n' + unit.repeat(2) + 'b();} // note\\\r\n tail');
+  });
+
   test(style + ' - wrap nested code and blank lines under a loop', () => {
     const plan = wrap([...start, loop], '  if (x)\n        go();\n\nnext();', '\t');
     assert.ok(plan.replacePrefix);
@@ -160,6 +187,16 @@ test('native fallback in comments, macro continuations and raw strings', () => {
     assert.equal(planNewLine(context([]), line, ''), undefined);
     assert.equal(planWrap(context([line]), '', 'a\nb', ''), undefined);
   }
+});
+
+test('a paused drag scan keeps its own line when a second reader advances further', () => {
+  const lines = ['void f() {', ...Array(80).fill('    f();'), '    if (x) {', ...Array(80).fill('        g();')];
+  const doc = { version: 1, lineAt: i => ({ text: lines[i] }) };
+  const scan = scanBefore(doc, 73, spaces);
+  assert.equal(scan.next().done, false);
+  assert.equal(stateBefore(doc, 140, spaces).line('go();', true), '        go();');
+  assert.equal(scan.next().value.line('go();', true), '    go();');
+  assert.equal(stateBefore(doc, 140, spaces).line('go();', true), '        go();');
 });
 
 test('checkpoint reuses only untouched lines, respecting undo and changes to indentation', () => {

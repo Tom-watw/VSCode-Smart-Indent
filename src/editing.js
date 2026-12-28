@@ -19,11 +19,15 @@ function documentChanged({ document, contentChanges }) {
 
 function* scanBefore(document, line, options) {
   const style = [options.tabSize, options.indentSize, options.insertSpaces].join('/');
-  let cached = checkpoints.get(document);
-  if (!cached || cached.version !== document.version || cached.style !== style || cached.line > line) {
-    cached = { version: document.version, style, line: 0, state: new CppIndent(options) };
-    checkpoints.set(document, cached);
-  }
+  const previous = checkpoints.get(document);
+  const reuse = previous && previous.version === document.version &&
+    previous.style === style && previous.line <= line;
+  if (reuse && previous.line === line) return previous.state.fork();
+  // A visible-range scan may be suspended at yield. A second reader must
+  // never advance that scan's cursor or syntax beyond its requested line.
+  const cached = reuse ? { ...previous, state: previous.state.fork() } :
+    { version: document.version, style, line: 0, state: new CppIndent(options) };
+  checkpoints.set(document, cached);
   while (cached.line < line) {
     cached.state.line(document.lineAt(cached.line).text, false);
     cached.line++;
@@ -77,6 +81,23 @@ function planNewLine(state, left, right) {
   };
 }
 
+// Return the start of a final line comment within the selection. Tokenize
+// across lines so URLs, raw strings and backslash continuations are safe.
+function trailingComment(state, prefix, selected) {
+  if (!selected.includes('//')) return -1;
+  const lexer = state.fork().lexer;
+  let comment = -1;
+  let offset = -prefix.length;
+  const rows = (prefix + selected).split(/(\r\n|\n|\r)/);
+  for (let i = 0; i < rows.length; i += 2) {
+    const continued = lexer.lineComment;
+    lexer.read(rows[i]);
+    if (!continued) comment = lexer.lineCommentAt < 0 ? -1 : offset + lexer.lineCommentAt;
+    offset += rows[i].length + (rows[i + 1]?.length ?? 0);
+  }
+  return comment;
+}
+
 function planWrap(state, prefix, selected, suffix, previous = '') {
   if (state.lexer.keepWhitespace || state.lexer.block) return;
   const whole = !/\S/.test(prefix) && !/\S/.test(suffix);
@@ -84,8 +105,19 @@ function planWrap(state, prefix, selected, suffix, previous = '') {
   const declaration = /^(?:typedef\s+)?(?:struct|class|enum|union)\b/.test(header) &&
     !/[;{}]/.test(header) && !header.endsWith(')');
   const terminate = (declaration || /(^|[^=!<>])=$/.test(header)) && !suffix.trim();
-  const inner = whole ? '\n' + selected + '\n' : selected;
-  return formatBlock(state, '{' + inner + (terminate ? '};' : '}'), prefix, suffix);
+  const close = terminate ? '};' : '}';
+  let inner = whole ? '\n' + selected + '\n' : selected;
+  const comment = whole ? -1 : trailingComment(state, prefix, selected);
+  if (comment >= 0 && suffix.trim()) {
+    // Place the brace before the comment, keeping its unselected tail commented.
+    let at = comment;
+    while (at && (selected[at - 1] === ' ' || selected[at - 1] === '\t')) at--;
+    return formatBlock(state, '{' + selected.slice(0, at) + close + selected.slice(at), prefix, suffix);
+  }
+  if (comment >= 0) inner += '\n';
+  // A trailing backslash splices the following line into the comment or macro.
+  if (inner.endsWith('\n') && /\\[ \t]*$/.test(selected)) inner += '\n';
+  return formatBlock(state, '{' + inner + close, prefix, suffix);
 }
 
 module.exports = { documentChanged, stateBefore, scanBefore, planAccessLabel, planNewLine, planWrap };

@@ -1,12 +1,19 @@
 # Smart Indent · 智能缩进
 
-v1.8.3 修复了整行粘贴后切换到“插入纯文本”时拆开目标行的问题。安装后首次启用和每次启动 VS Code 时，默认优先使用“重新计算缩进并粘贴”。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
+v1.8.4 修复了嵌套控制语句、初始化列表、Lambda 表达式和行尾注释引起的缩进问题。需要 VS Code 1.100 或更新版本。编辑没有扩展名的文件或 `.txt` 时，可在右下角将语言模式切换为 C++。
+
+## v1.8.4 修复
+
+- `public: int x;` 和 `case 1: return;` 这样的写法也会与所属代码块对齐。
+- 无大括号的嵌套语句中，`return {};` 和 Lambda 内的大括号不会提前结束外层条件语句。`else` 和 `do … while` 末尾的 `while` 会回到相应层级。
+- 用大括号包裹部分选区时，右大括号不会被末尾的 `//` 注释吞掉。
+- 包含 `if`、`while` 等字样的中文标识符按完整名称识别。拖放预计算和换行计算可以独立读取不同位置的语法状态。
 
 ## 安装
 
-[下载智能缩进 v1.8.3 安装包](./smart-indent-1.8.3.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
+[下载智能缩进 v1.8.4 安装包](./smart-indent-1.8.4.vsix)。在 GitHub 文件页面点击下载按钮即可保存。
 
-在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.8.3.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 及后续版本可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
+在扩展视图右上角的“…”菜单中选择“从 VSIX 安装…”，选中 `smart-indent-1.8.4.vsix`，然后在命令面板执行“开发人员: 重新加载窗口”。v1.6.1 及后续版本可直接覆盖升级。若仍在使用 v1.6.0 或更早版本，请先禁用 `local-tools.relative-paste`，自定义设置和快捷键中的 `relativePaste.` 前缀也需改为 `smartIndent.`。
 
 ## C++ 访问说明符
 
@@ -184,4 +191,10 @@ C/C++ 引擎参考了 [Red Panda C++ v3.5](https://github.com/royqh1979/RedPanda
 
 ## 开发
 
-用 VS Code 打开项目后按 F5 即可调试。运行 `node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js test/linePaste.test.js` 测试缩进规则和粘贴模式切换。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。
+用 VS Code 打开项目后按 F5 即可调试。Windows 下执行 `pwsh -File ./package.ps1` 可重新生成 VSIX，无需安装 npm 依赖。
+
+运行以下命令测试缩进规则、粘贴模式切换和拖放。也可单独运行 `node --test test/matrix.test.js`，检查不同缩进和换行符组合下的重复粘贴结果，并对照拖放预计算和重新计算的结果。
+
+```sh
+node --test test/indent.test.js test/cpp.test.js test/editing.test.js test/drag.test.js test/linePaste.test.js test/matrix.test.js
+```

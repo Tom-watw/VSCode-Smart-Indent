@@ -211,6 +211,54 @@ async function testEditing(insertSpaces) {
   assert.equal(pair.getText(), 'void f() {  }');
 }
 
+async function testCppRegressions(token, insertSpaces) {
+  const unit = insertSpaces ? '  ' : '\t';
+  const eol = insertSpaces ? '\r\n' : '\n';
+  const command = vscode.commands.executeCommand;
+  const show = async lines => {
+    const document = await vscode.workspace.openTextDocument({ content: lines.join(eol), language: 'cpp' });
+    const editor = await vscode.window.showTextDocument(document);
+    editor.options = { insertSpaces, tabSize: 4, indentSize: 2 };
+    return editor;
+  };
+  const header = unit + 'if (ok) ';
+  const body = ['void f() {', header + 'a();', unit + 'b(); // last', '}'];
+  const wrap = await show(body);
+  wrap.selection = new vscode.Selection(2, body[2].length, 1, header.length);
+  await command('smartIndent.wrapBraces');
+  assert.equal(wrap.document.getText(), [body[0], header + '{a();', unit.repeat(2) + 'b(); // last',
+    unit + '}', '}'].join(eol));
+  assert.ok(wrap.selection.active.isEqual(new vscode.Position(3, unit.length + 1)));
+  await command('undo');
+  assert.equal(wrap.document.getText(), body.join(eol));
+
+  const start = unit.repeat(2) + 'return Point{';
+  const lines = ['Point f() {', header.trimEnd(), start + '};', '}'];
+  const enter = await show(lines);
+  enter.selection = new vscode.Selection(2, start.length, 2, start.length);
+  await command('smartIndent.newLine');
+  assert.equal(enter.document.getText(), [lines[0], lines[1], start, unit.repeat(3),
+    unit.repeat(2) + '};', '}'].join(eol));
+  await command('undo');
+  assert.equal(enter.document.getText(), lines.join(eol));
+
+  const paste = await show(['struct C {', unit + 'old', '};']);
+  const data = new vscode.DataTransfer();
+  const source = ' \tpublic: int x;\n  private: int y;\nvoid f() {\nif (a)\nif (b)\nreturn {};\nelse\nrun();\n}';
+  data.set('text/plain', new vscode.DataTransferItem(source));
+  paste.selection = new vscode.Selection(1, unit.length, 1, unit.length + 3);
+  const [edit] = await provider.provideDocumentPasteEdits(paste.document, [paste.selection], data, {}, token);
+  assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit));
+  const expected = ['struct C {', 'public: int x;', 'private: int y;', unit + 'void f() {',
+    unit.repeat(2) + 'if (a)', unit.repeat(3) + 'if (b)', unit.repeat(4) + 'return {};',
+    unit.repeat(3) + 'else', unit.repeat(4) + 'run();', unit + '}', '};'].join(eol);
+  assert.equal(paste.document.getText(), expected);
+  await command('undo');
+  assert.equal(paste.document.getText(), ['struct C {', unit + 'old', '};'].join(eol));
+  await command('redo');
+  assert.equal(paste.document.getText(), expected);
+}
+
 async function testAccessLabels(insertSpaces) {
   const unit = insertSpaces ? '    ' : '\t';
   const eol = insertSpaces ? '\n' : '\r\n';
@@ -353,6 +401,7 @@ async function run() {
   const tokenSource = new vscode.CancellationTokenSource();
   const token = tokenSource.token;
   for (const spaces of [false, true]) {
+    await testCppRegressions(token, spaces);
     await testExternalDrop(token, spaces);
     for (const down of [false, true]) {
       for (const copy of [false, true]) await testInternalDrop(copy, down, spaces);

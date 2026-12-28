@@ -5,9 +5,16 @@
 const { CppLexer } = require('./cppLexer');
 const { columnAfter, leadingWhitespace, makeIndent } = require('./columns');
 
-const controls = new Set(['if', 'for', 'while', 'do', 'else', 'try', 'catch']);
-const labels = new Set(['case', 'default', 'public', 'protected', 'private']);
+const withCondition = new Set(['if', 'for', 'while', 'switch', 'catch']);
+const controls = new Set([...withCondition, 'do', 'else', 'try']);
+const simpleLabels = new Set(['default', 'public', 'protected', 'private']);
 const matching = new Map([['}', '{'], [')', '('], [']', '[']]);
+
+function startsLabel(tokens) {
+  const first = tokens[0]?.value;
+  if (simpleLabels.has(first)) return tokens[1]?.value === ':';
+  return first === 'case' && tokens.some(({ value }) => value === ':');
+}
 
 class CppIndent {
   lexer = new CppLexer();
@@ -36,11 +43,12 @@ class CppIndent {
     if (first === '#') return 0;
     if (inDoc) return this.docColumn + (body.startsWith('*') ? 1 : 2);
     if (top?.kind === '(') return top.align;
-    if (first === '}' || (labels.has(first) && tokens.at(-1)?.value === ':')) {
+    if (first === '}' || startsLabel(tokens)) {
       return this.stack.findLast(frame => frame.kind === '{')?.width ?? 0;
     }
     if (first === ']' && top?.kind === '[') return top.width;
-    if (first === '{' && top?.kind === 'statement') return top.width;
+    if (first === '{' && top?.kind === 'statement' && top.stage !== 'body') return top.width;
+    if (top?.stage === 'tail' && (!first || first === 'while')) return top.width;
     if (first === 'else' && this.alternatives.length) return this.alternatives[0].width;
     return top ? top.width + this.step : 0;
   }
@@ -51,6 +59,13 @@ class CppIndent {
     const alternatives = [];
     while (this.stack.at(-1)?.kind === 'statement') {
       const frame = this.stack.pop();
+      // The terminating "while (...);" still belongs to this do statement.
+      // Keep any enclosing unbraced statements until that semicolon.
+      if (frame.keyword === 'do') {
+        this.stack.push({ ...frame, stage: 'tail' });
+        this.completedWidth = frame.width;
+        break;
+      }
       this.completedWidth = frame.returnWidth;
       if (frame.keyword === 'if') alternatives.push(frame);
       if (frame.outer) alternatives.push(...frame.outer);
@@ -97,23 +112,31 @@ class CppIndent {
       if (value !== 'else') this.alternatives = [];
       const top = this.stack.at(-1);
       const classWidth = this.trackClassHead(value, previous ?? this.previousToken, width);
+      // Only a brace directly following the control header opens its block.
+      // A later brace can start an initializer or lambda inside the body.
+      if (top?.stage === 'ready' && value !== '{' && !body.startsWith('[[', at)) {
+        this.stack[this.stack.length - 1] = { ...top, stage: 'body' };
+      }
       if (controls.has(value)) {
-        if (value === 'if' && previous === 'else' && top?.kind === 'statement') {
-          this.stack[this.stack.length - 1] = { ...top, keyword: 'if' };
+        const stage = withCondition.has(value) ? 'condition' : 'ready';
+        if ((value === 'if' && previous === 'else' && top?.kind === 'statement') ||
+            (value === 'while' && top?.stage === 'tail')) {
+          this.stack[this.stack.length - 1] = { ...top, keyword: value, stage };
         } else {
           const outer = value === 'else' ? this.alternatives.slice(1) : undefined;
           const parent = value === 'else' ? this.alternatives[0] : top;
           const returnWidth = parent?.kind === 'statement' ? parent.returnWidth : width;
-          this.stack.push({ kind: 'statement', keyword: value, width, outer, returnWidth });
+          this.stack.push({ kind: 'statement', keyword: value, stage, width, outer, returnWidth });
         }
       } else if (value === ';') {
         // A semicolon inside for (...) has a parenthesis frame on top.
         this.completedWidth = undefined;
         this.alternatives = this.finishStatements();
       } else if (value === '{') {
-        const anchor = top?.kind === 'statement' ? top.width : closedParen?.width ?? width;
+        const block = top?.kind === 'statement' && top.stage !== 'body';
+        const anchor = block ? top.width : closedParen?.width ?? width;
         this.stack.push({ kind: '{', width: classWidth ?? anchor, isClass: classWidth !== undefined,
-          after: this.finishStatements() });
+          after: block ? this.finishStatements() : [] });
       } else if (value === '(' || value === '[') {
         column = columnAfter(body.slice(offset, at + 1), this.tabSize, column);
         offset = at + 1;
@@ -125,7 +148,13 @@ class CppIndent {
           const frame = this.stack[index];
           this.stack.length = index;
           if (value === '}') this.alternatives = frame.after;
-          if (value === ')') closedParen = frame;
+          if (value === ')') {
+            closedParen = frame;
+            const parent = this.stack.at(-1);
+            if (parent?.stage === 'condition') {
+              this.stack[this.stack.length - 1] = { ...parent, stage: 'ready' };
+            }
+          }
         }
       }
       if (value !== ')') closedParen = undefined;

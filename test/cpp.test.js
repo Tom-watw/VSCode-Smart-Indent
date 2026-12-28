@@ -34,6 +34,35 @@ for (const insertSpaces of [true, false]) {
       [2, 'default:'], [3, 'return;'], [2, '}'], [1, '}'], [0, '};']]);
   });
 
+  test(style + ' - labels followed by a declaration, statement or block still align', () => {
+    check([[0, 'struct S {'], [0, 'private: int x;'], [0, 'protected: ::Type y;'],
+      [0, 'public: void run();'], [0, '};'], [0, 'void f() {'], [1, 'switch (kind) {'],
+      [1, 'case Kind::A: return;'], [1, 'case Kind::B: {'], [2, 'run();'], [2, 'break;'],
+      [1, '}'], [1, 'default: break;'], [1, '}'], [0, '}']]);
+  });
+
+  test(style + ' - initializer braces and lambda bodies do not finish enclosing if statements', () => {
+    check([[0, 'if (outer)'], [1, 'if (inner)'], [2, 'return Point{'], [3, 'x, y'],
+      [2, '};'], [1, 'else'], [2, 'return {};'], [0, 'else'], [1, 'return fallback;'],
+      [0, 'if (ok)'], [1, 'task = [] {'], [2, 'go();'], [1, '};'], [0, 'next();']]);
+    check([[0, 'if constexpr (x)'], [1, 'if (ready) [[likely]] {'], [2, 'f();'],
+      [1, '}'], [1, 'else'], [2, 'g();'], [0, 'end();']]);
+  });
+
+  test(style + ' - do-while tails terminate the correct body in unbraced loops', () => {
+    check([[0, 'if (a)'], [1, 'for (auto x : xs)'], [2, 'do'], [3, 'run(x);'],
+      [2, 'while (more());'], [0, 'else'], [1, 'stop();'], [0, 'next();']]);
+    check([[0, 'while (active)'], [1, 'do {'], [2, 'step();'], [1, '}'],
+      [1, 'while (busy);'], [0, 'done();']]);
+    check([[0, 'do'], [1, 'do'], [2, 'f();'], [1, 'while (inner);'],
+      [0, 'while (outer);'], [0, 'next();']]);
+  });
+
+  test(style + ' - C++ keywords inside Unicode identifiers do not create control statements', () => {
+    check([[0, 'void f() {'], [1, 'auto 数字if'], [1, '= 1;'], [1, 'int while循环'],
+      [1, '= 2;'], [1, 'run();'], [0, '}']]);
+  });
+
   test(style + ' - blank lines, comments, directives and strings', () => {
     check([[0, '#ifdef TEST'], [1, 'if (x) { // }'], [2, ''], [2, '/* {'],
       [2, '}} */'], [2, 'puts(") } if (x)");'], [2, "char c = '}';"],
